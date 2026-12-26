@@ -1,0 +1,90 @@
+#![targets("x86_64-linux")]
+
+use std::cmp::Ordering::{self, Equal, Greater, Less};
+
+#[derive(Drop)]
+pub struct Run {
+    pub gap: usize,
+    pub numeric: bool,
+    pub significant: Vec<u8>,
+}
+
+#[derive(Drop)]
+pub struct Part {
+    pub runs: Vec<Run>,
+    pub trailing: bool,
+}
+
+#[derive(Drop)]
+pub struct Version {
+    pub epoch: Part,
+    pub version: Part,
+    pub release: Option<Part>,
+}
+
+// A missing release is a wildcard for this pair only. See vercmp(8).
+#[total]
+pub fn compare(left: &Version, right: &Version) -> Ordering
+    ensures { result ≡ specs.compare left.now right.now }
+{
+    match part(&left.epoch, &right.epoch) {
+        Equal => {}
+        order => return order,
+    }
+    match part(&left.version, &right.version) {
+        Equal => {}
+        order => return order,
+    }
+    match (&left.release, &right.release) {
+        (Some(a), Some(b)) => part(a, b),
+        _ => Equal,
+    }
+}
+
+#[total]
+fn part(a: &Part, b: &Part) -> Ordering
+    ensures { result ≡ specs.part a.now b.now }
+{
+    runs(&a.runs, &b.runs, a.trailing, b.trailing)
+}
+
+// alpm-pkgver(7) compares a trailing separator differently from a gap.
+#[total]
+fn runs(a: &[Run], b: &[Run], end_a: bool, end_b: bool) -> Ordering
+    ensures { result ≡ specs.runs a.now b.now end_a end_b }
+{
+    match (a.split_first(), b.split_first()) {
+        (None, None) => end_a.cmp(&end_b),
+        (None, Some((y, _))) => {
+            if y.numeric || (!end_a && y.gap > 0) { Less } else { Greater }
+        }
+        (Some((x, _)), None) => {
+            if x.numeric || (!end_b && x.gap > 0) { Greater } else { Less }
+        }
+        (Some((x, xs)), Some((y, ys))) => match run(x, y) {
+            Equal => runs(xs, ys, end_a, end_b),
+            order => order,
+        },
+    }
+}
+
+#[total]
+fn run(x: &Run, y: &Run) -> Ordering
+    ensures { result ≡ specs.run x.now y.now }
+{
+    match x.gap.cmp(&y.gap) {
+        Equal => {}
+        order => return order,
+    }
+    match x.numeric.cmp(&y.numeric) {
+        Equal => {}
+        order => return order,
+    }
+    if x.numeric {
+        match x.significant.len().cmp(&y.significant.len()) {
+            Equal => {}
+            order => return order,
+        }
+    }
+    x.significant.as_slice().cmp(&y.significant.as_slice())
+}

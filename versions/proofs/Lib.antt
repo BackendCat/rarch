@@ -1,0 +1,63 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+from Rattle.core.specs.Lemmas.Traits.CmpLists use list_cmp_itself, same_if_list_cmp
+from Rattle.core.specs.Traits.Cmp use Equal, list_cmp, nat_cmp
+from Rattle.versions.specs use run, runs, part, release, compare
+from Rattle.versions.types use Part, Run, Version
+from RattleGenerated.Prelude use Bool, List, Option, Some, None, [], refl, ◌∷◌, ◌≡◌, ⊤
+
+run_equal : (x y : Run) → run x y ≡ Equal → x ≡ y
+run_equal x y eq =
+  let body = same_if_list_cmp nat_cmp x.significant y.significant (grind eq) (λ a b e. grind only e) in
+  let gap : x.gap ≡ y.gap = grind eq in
+  let numeric : x.numeric ≡ y.numeric = grind eq in
+  λ i. record { gap = gap i; numeric = numeric i; significant = body i }
+
+runs_equal : (xs ys : List Run) (a b : Bool) → runs xs ys a b ≡ Equal → (xs ≡ ys) × (a ≡ b)
+runs_equal [] [] a b eq = (refl, grind)
+runs_equal [] (y ∷ ys) a b eq = absurd (grind eq)
+runs_equal (x ∷ xs) [] a b eq = absurd (grind eq)
+runs_equal (x ∷ xs) (y ∷ ys) a b eq =
+  let head = run_equal x y (grind eq) in
+  let tail = runs_equal xs ys a b (grind eq) in
+  ((λ i. head i ∷ tail.0 i), tail.1)
+
+part_equal : (x y : Part) → part x y ≡ Equal → x ≡ y
+part_equal x y eq =
+  let equal = runs_equal x.runs y.runs x.trailing y.trailing eq in
+  λ i. record { runs = equal.0 i; trailing = equal.1 i }
+
+runs_self : (xs : List Run) (a : Bool) → runs xs xs a a ≡ Equal
+runs_self [] a = grind
+runs_self (x ∷ xs) a =
+  let body = list_cmp_itself nat_cmp x.significant (λ _. grind) in
+  grind (body, runs_self xs a)
+
+abbrev pub Agree : Option Part → Option Part → Type 0
+Agree (Some x) (Some y) = x ≡ y
+Agree _ _ = ⊤
+
+released : (x y : Option Part) → release x y ≡ Equal → Agree x y
+released (Some x) (Some y) eq = part_equal x y eq
+released (Some _) None _ = tt
+released None _ _ = tt
+
+matches : (x y : Option Part) → Agree x y → release x y ≡ Equal
+matches (Some x) (Some y) eq = grind (runs_self x.runs x.trailing, eq)
+matches (Some _) None _ = refl
+matches None _ _ = refl
+
+abbrev pub Tie : Version → Version → Type 0
+Tie x y = (x.epoch ≡ y.epoch) × (x.version ≡ y.version) × Agree x.release y.release
+
+pub equal_parts : (x y : Version) → compare x y ≡ Equal → Tie x y
+equal_parts x y eq =
+  (part_equal x.epoch y.epoch (grind eq), part_equal x.version y.version (grind eq),
+   released x.release y.release (grind eq))
+
+pub equal_versions : (x y : Version) → Tie x y → compare x y ≡ Equal
+equal_versions x y tie = grind (tie.0, tie.1, runs_self x.epoch.runs x.epoch.trailing,
+  runs_self x.version.runs x.version.trailing, matches x.release y.release tie.2)

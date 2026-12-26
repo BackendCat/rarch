@@ -1,0 +1,47 @@
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use std::cmp::Ordering::{Equal, Greater, Less};
+use versions::{Part, Run, Version, compare};
+
+fn main() {
+    for line in std::io::stdin().lines() {
+        let line = line.unwrap();
+        let (left, right) = line.split_once(' ').unwrap();
+        let order = compare(&version(left), &version(right));
+        println!("{}", match order { Less => -1, Equal => 0, Greater => 1 });
+    }
+}
+
+fn version(text: &str) -> Version {
+    let (epoch, rest) = text.split_once(':').unwrap_or(("0", text));
+    let (version, release) = match rest.rsplit_once('-') {
+        Some((value, release)) => (value, Some(part(release))),
+        None => (rest, None),
+    };
+    Version { epoch: part(epoch), version: part(version), release }
+}
+
+fn part(text: &str) -> Part {
+    let mut runs: Vec<Run> = Vec::new();
+    let mut gap = 0;
+
+    for &byte in text.as_bytes() {
+        if !byte.is_ascii_alphanumeric() {
+            gap += 1;
+            continue;
+        }
+
+        let numeric = byte.is_ascii_digit();
+        if gap != 0 || runs.last().map(|run| run.numeric) != Some(numeric) {
+            runs.push(Run { gap, numeric, significant: Vec::new() });
+            gap = 0;
+        }
+        let run = runs.last_mut().unwrap();
+        if byte != b'0' || !run.significant.is_empty() {
+            run.significant.push(byte);
+        }
+    }
+
+    Part { runs, trailing: gap != 0 }
+}
