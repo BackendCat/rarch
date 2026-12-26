@@ -103,6 +103,7 @@ The decision for each file is made by a small program in [Rattle](https://github
 - [etckeeper](https://etckeeper.branchable.com) commits `/etc` before each upgrade, and so brings back what was lost there. If you want one tool only, take that. It doesn't warn, and doesn't cover `/usr`.
 - `pacdiff` from pacman-contrib merges `.pacnew` files afterwards.
 - [Pacsea](https://github.com/Firstp1ck/Pacsea), an interface for packages, marks files that may get a `.pacnew` before an install, edited or not.
+- On Debian and Ubuntu there is less need for rarch because [dpkg](https://manpages.ubuntu.com/manpages/noble/man1/dpkg.1.html) normally asks when both you and the package changed a conffile in `/etc`, and [`debsums -c`](https://manpages.ubuntu.com/manpages/noble/man1/debsums.1.html) can flag other edited files in the packages you plan to upgrade.
 
 ## Documentation
 
