@@ -88,8 +88,7 @@ def stamp(db: Path):
 
 def plan(options: Settings, installed, work: Path, progress=quiet):
     """What -Syu would bring in, in its order, and which packages it would take away."""
-    progress.show("Copying package database")
-    command = private(options, work)
+    command = private(options, work, progress)
     sync = work / "db/sync"
     existing = {p.name: p.stat().st_mtime_ns for p in sync.glob("*.db")}
 
@@ -101,7 +100,7 @@ def plan(options: Settings, installed, work: Path, progress=quiet):
             except FileNotFoundError:
                 continue  # pacman moves completed downloads.
             if existing.get(path.name) != info.st_mtime_ns:
-                found[path.name.removesuffix(".part")] = info.st_size
+                found[path.name] = info.st_size
         return found
 
     urls = {repo + ".db": mirrors[0] for repo, mirrors in options.servers.items() if mirrors}
@@ -134,10 +133,10 @@ def plan(options: Settings, installed, work: Path, progress=quiet):
     return targets, *removals(command, installed, targets)
 
 
-def private(options, work):
+def private(options, work, progress=quiet):
     for name in ("root", "cache", "hooks", "db/sync"):
         (work / name).mkdir(parents=True)
-    for entry in os.scandir(options.db / "local"):
+    for entry in progress.items("Copying package database", list(os.scandir(options.db / "local"))):
         copy = work / "db/local" / entry.name
         if entry.name == "ALPM_DB_VERSION":
             copy.parent.mkdir(exist_ok=True)

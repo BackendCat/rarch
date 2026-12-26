@@ -117,7 +117,8 @@ def fetch(targets, servers, caches, work: Path, progress=quiet, keep=lambda p: p
             for target in waiting:
                 choice = servers.get(target.repo, ())
                 if turn < len(choice) and choice[turn] not in dead:
-                    jobs.append((f"{choice[turn]}/{quote(target.file, safe=':+~')}", folder / (target.name + NEXT)))
+                    url = f"{choice[turn]}/{quote(target.file, safe=':+~')}"
+                    jobs.append((url, folder / (target.name + NEXT), min(size, target.size) - start))
             amount = download(jobs, start, size, progress)
             received += amount
             if progress.stream:
@@ -192,14 +193,15 @@ def download(jobs, start, size, progress):
     """One curl for all, over few connections. A server that ignores the range is refused, not followed."""
     if not jobs:
         return 0
-    text = "".join(f'url = "{url}"\noutput = "{path}"\n' for url, path in jobs)
+    text = "".join(f'url = "{url}"\noutput = "{path}"\n' for url, path, _ in jobs)
     # -q comes first: no ~/.curlrc.
-    command = ["curl", "-q", "--config", "-", "--silent", "--fail", "--location", "--proto", "=http,https,file",
+    command = ["curl", "-q", "--config", "-", "--silent", "--no-buffer", "--fail", "--location", "--proto", "=http,https,file",
                "--proto-redir", "=http,https", "--range", f"{start}-{size - 1}", "--max-filesize", str(size - start),
                "--parallel", "--parallel-max", "8", "--connect-timeout", "10", "--max-time", "120",
                "--speed-limit", "1", "--speed-time", "10",
                "--write-out", "%{size_download}\n"]
-    urls = {path: url for url, path in jobs}
-    watch = progress.watch("Fetching lists", urls, lambda: sizes(urls))
+    urls = {path: url for url, path, _ in jobs}
+    expected = {path: length for _, path, length in jobs}
+    watch = progress.watch("Fetching lists", urls, lambda: sizes(urls), expected)
     reply = run(*command, answers=text, tick=watch)
     return sum(int(line) for line in reply.stdout.split())

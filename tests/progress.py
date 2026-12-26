@@ -50,7 +50,7 @@ class Terminal(System):
         with patch.dict(os.environ, self.env, clear=True), os.fdopen(os.dup(self.slave), "w") as stream:
             with patch("rarchlib.progress.time.monotonic", return_value=0) as clock:
                 received = {}
-                tick = Progress(stream).watch("Getting", {1: "https://user:pass@example.org/path"}, lambda: received)
+                tick = Progress(stream).watch("Getting", {1: "https://user:pass@example.org/path"}, lambda: received, {1: 12})
                 clock.return_value = 8
                 received[1] = 7
                 tick()
@@ -62,6 +62,18 @@ class Terminal(System):
                 line = os.read(self.master, 4096)
                 self.assertIn(b"waiting for example.org", line)
                 self.assertNotIn(b"pass", line)
+
+    def test_partial_transfer_is_still_waiting(self):
+        urls = {1: "https://slow.test/a", 2: "https://finished.test/b", 3: "https://queued.test/c"}
+        with patch.dict(os.environ, self.env, clear=True), os.fdopen(os.dup(self.slave), "w") as stream:
+            with patch("rarchlib.progress.time.monotonic", return_value=0) as clock:
+                tick = Progress(stream).watch("Getting", urls, lambda: {1: 7, 2: 10}, {1: 10, 2: 10, 3: 10})
+                clock.return_value = 11
+                tick()
+                line = os.read(self.master, 4096).split(CLEAR.encode())[-1]
+                self.assertIn(b"waiting for slow.test", line)
+                self.assertNotIn(b"finished.test", line)
+                self.assertIn(b"1/3  17 B", line)
 
     @patch.dict("rarchlib.children.ENV", no_proxy="127.0.0.1", NO_PROXY="127.0.0.1")
     def test_silent_probe(self):

@@ -1,7 +1,6 @@
 """A single, temporary line on the terminal. Progress must never be part of the answer."""
 from urllib.parse import urlsplit
 import os
-import sys
 import time
 
 CLEAR = "\r\033[2K"
@@ -34,8 +33,11 @@ class Progress:
 
     def clear(self):
         if self.stream and self.last:
-            self.stream.write(CLEAR)
-            self.stream.flush()
+            try:
+                self.stream.write(CLEAR)
+                self.stream.flush()
+            except OSError:
+                self.stream = None
             self.last = None
 
     def items(self, step, items):
@@ -44,28 +46,37 @@ class Progress:
             yield item
             self.show(step, count, len(items))
 
-    def watch(self, step, urls, sizes):
+    def watch(self, step, urls, sizes, expected=None):
         """Poll files written by curl or pacman while its stdout and stderr stay private."""
         if not self.stream:
             return None
         last_byte = time.monotonic()
-        previous = 0
+        previous = {}
+        expected = expected or {}
 
         def update():
             nonlocal last_byte, previous
             amounts = sizes()
             received = sum(amounts.values())
             now = time.monotonic()
-            if received > previous:
+            if any(n > previous.get(key, 0) for key, n in amounts.items()):
                 last_byte = now
-            previous = received
+            previous = amounts.copy()
+            pending = [key for key in urls if amounts.get(key, 0) < expected.get(key, 1)]
             waiting = ""
             if now - last_byte >= 10:
-                # Curl starts the first requests together. Never show credentials, paths or control characters.
-                pending = [url for name, url in urls.items() if not amounts.get(name)] or urls.values()
-                hosts = dict.fromkeys(urlsplit(url).hostname for url in pending)
-                waiting = ", ".join(h for h in hosts if h and h.isascii() and h.isprintable())
-            self.show(step, sum(amounts.get(name, 0) > 0 for name in urls), len(urls), waiting, received)
+                # Put a stalled partial transfer ahead of requests still in the queue.
+                pending.sort(key=lambda key: not amounts.get(key))
+                hosts = {}
+                for key in pending:
+                    try:
+                        host = urlsplit(urls[key]).hostname
+                    except ValueError:
+                        continue
+                    if host and host.isascii() and host.isprintable():
+                        hosts[host] = None
+                waiting = ", ".join(hosts)
+            self.show(step, len(urls) - len(pending), len(urls), waiting, received)
 
         update()
         return update
