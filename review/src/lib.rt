@@ -10,7 +10,6 @@ use std::collections::HashMap;
 pub struct Seen {
     pub disk: Disk,
     pub digest: Option<usize>,
-    pub scope: bool,
     pub skip: bool,
 }
 
@@ -87,6 +86,13 @@ fn eligible(g: Group, verdict: Verdict) -> bool
     }
 }
 
+pub fn needs_bytes(path: &[u8], g: Group) -> bool
+    ensures { result ≡ specs.needs_bytes path.now g }
+{
+    g.auxiliary || g.hold || g.old.backup || g.incoming.backup
+        || path.starts_with(b"etc/") || path.ends_with(b".pacnew") || path.ends_with(b".pacsave")
+}
+
 fn resolve(path: &Vec<u8>, obs: &Observations, g: Group, d: Seen, v: Verdict) -> Answer
     ensures { result ≡ specs.resolve path.now obs.now g d v }
 {
@@ -99,7 +105,7 @@ fn resolve(path: &Vec<u8>, obs: &Observations, g: Group, d: Seen, v: Verdict) ->
     if g.directory > 0 && g.incoming.owner > 0 && g.directory != g.incoming.owner {
         return Answer::DirectoryTransfer;
     }
-    if !d.scope || (g.old.owner == 0 && g.incoming.owner == 0) {
+    if !needs_bytes(path, g) || (g.old.owner == 0 && g.incoming.owner == 0) {
         return Answer::OwnershipOnly;
     }
 
@@ -115,7 +121,11 @@ fn bytes(seen: Option<Seen>) -> Option<usize>
     ensures { result ≡ specs.bytes seen }
 {
     match seen {
-        Some(d) => d.digest,
+        Some(d) => match (d.disk, d.digest) {
+            (Disk::Missing, Some(0)) => Some(0),
+            (Disk::File, Some(x)) => if x > 0 { Some(x) } else { None },
+            _ => None,
+        },
         None => None,
     }
 }
@@ -133,11 +143,11 @@ fn observed(path: &Vec<u8>, obs: &Observations, g: Group, d: Seen) -> Option<Fam
     ensures { result ≡ specs.observed path.now obs.now g d }
 {
     if !g.sides {
-        return family(d.digest, Some(0), Some(0));
+        return family(bytes(Some(d)), Some(0), Some(0));
     }
     let p = evidence(obs, &pending(path));
     let s = evidence(obs, &saved(path));
-    family(d.digest, bytes(p), bytes(s))
+    family(bytes(Some(d)), bytes(p), bytes(s))
 }
 
 fn account(g: Group, role: Role, kind: Kind, it: Item) -> Group

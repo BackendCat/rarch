@@ -8,7 +8,7 @@ use owners::{Claim, Disk, check};
 
 use files::Item;
 use paths::{Claim as Owner, Entry, Kind, Mark, Role, project};
-use review::{Answer, Observations, Seen, group, review};
+use review::{Answer, Observations, Seen, group, needs_bytes, review};
 
 fn main() {
     let mut entries = Vec::new();
@@ -26,8 +26,10 @@ fn main() {
         }
         if line == "?" {
             for (path, marks) in project(&entries) {
-                if group(&marks).touched {
-                    println!("{}\t{}", labels(&marks), String::from_utf8(path).unwrap());
+                let g = group(&marks);
+                if g.touched {
+                    let read = if needs_bytes(&path, g) { "+" } else { "-" };
+                    println!("{} {}\t{}", read, labels(&marks), String::from_utf8(path).unwrap());
                 }
             }
             continue;
@@ -156,10 +158,9 @@ fn observation(row: &str) -> (Vec<u8>, Seen) {
         "?" => None,
         value => Some(value.parse().unwrap()),
     };
-    let scope = words.next().unwrap() == "1";
     let skip = words.next().unwrap() == "1";
     assert!(words.next().is_none());
-    (path.as_bytes().to_vec(), Seen { disk, digest, scope, skip })
+    (path.as_bytes().to_vec(), Seen { disk, digest, skip })
 }
 
 fn labels(marks: &[Mark]) -> String {

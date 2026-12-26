@@ -42,7 +42,7 @@ finish a b p d =
   cond (late a b p d) (remove a after) after
 
 abbrev pub unknown : Item → Item → Family → Bool
-unknown a b d = (ltb 0 a.owner && eqb a.digest 0 && ltb 0 d.active)
+unknown a b d = (ltb 0 a.owner && eqb a.digest 0 && (a.backup || ltb 0 d.active))
   || (ltb 0 b.owner && eqb b.digest 0)
 
 abbrev pub rule : Item → Item → Policy → Option Family → Option Family

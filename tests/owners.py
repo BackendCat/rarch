@@ -43,8 +43,8 @@ class Owners(TestCase):
             keys = {"etc", "etc/d", "etc/d/file", "etc/d/file.pacnew", "etc/d/file.pacsave"}
             self.assertEqual(set(plan.rows), keys)
             self.assertEqual({m.owner for m in plan.rows["etc/d/file.pacnew"]}, {"first", "second", "other"})
-            disk = {key: Observation("-", "", True) for key in keys}
-            disk["etc/d/file"] = Observation("f", "edit", True)
+            disk = {key: Observation("-", "") for key in keys}
+            disk["etc/d/file"] = Observation("f", "edit")
             judged = review(plan, disk)
             self.assertEqual(set(judged), keys)
             self.assertEqual(judged["etc/d/file"].active_lost, 1)
@@ -53,6 +53,16 @@ class Owners(TestCase):
                 self.assertEqual(missing[key], "Unobserved")
                 if key.endswith((".pacsave", ".pacnew")):
                     self.assertEqual(missing["etc/d/file"], "Unknown")
+
+    def test_no_unchecked_etc_or_held_file(self):
+        for path in ("etc/x", "opt/a.pacsave", "opt/a.pacnew", "opt/held"):
+            p = Package("zz", "1-1", (path,), hashes={path: "default"})
+            plan = project(Change((p,), frozenset(["zz"]), (p,)), lambda x: x == "opt/held")
+            self.assertIn(path, plan.content)
+            disk = {key: Observation("-", "") for key in plan.rows}
+            for observation in (Observation("f"), Observation("f", ""), Observation("-", "edit")):
+                disk[path] = observation
+                self.assertEqual(review(plan, disk)[path], "Unknown")
 
     def test_transfer_to_a_different_directory_owner(self):
         for owner, expected in (("a", "OwnershipOnly"), ("b", "DirectoryTransfer")):

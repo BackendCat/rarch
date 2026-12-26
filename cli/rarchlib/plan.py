@@ -43,6 +43,7 @@ class Mark:
 class Projection:
     entries: tuple[str, ...]
     rows: dict[str, tuple[Mark, ...]]
+    content: frozenset[str]
     names: dict[int, str]
     digests: dict[str, int]
 
@@ -51,7 +52,6 @@ class Projection:
 class Observation:
     kind: str
     digest: str | None = None
-    scope: bool = False
     skip: bool = False
 
 
@@ -103,15 +103,21 @@ def project(change: Change, hold=lambda path: False) -> Projection:
 
     names = {index: name for name, index in owners.items()}
     rows = {}
+    content = set()
     for path, labels in keyed(judge([*entries, "?"])).items():
+        read, *claims = labels.split()
+        if not claims or read not in ("+", "-"):
+            raise ValueError(f"bad observation request at {path!r}")
+        if read == "+":
+            content.add(path)
         marks = set()
-        for label in labels.split():
+        for label in claims:
             owner = names.get(int(label[1:].removesuffix("*")))
             if owner is None or label[0] not in "karKARps":
                 raise ValueError(f"bad claim at {path!r}")
             marks.add(Mark(label[0], owner, label.endswith("*")))
         rows[path] = tuple(sorted(marks, key=lambda m: (m.role, m.owner, m.backup)))
-    return Projection(tuple(entries), rows, names, digests)
+    return Projection(tuple(entries), rows, frozenset(content), names, digests)
 
 
 def keyed(lines):
@@ -130,7 +136,7 @@ def review(plan: Projection, disk: dict[str, Observation]) -> dict[str, str | Ou
     for path, obs in disk.items():
         validate(path)
         digest = "?" if obs.digest is None else identity(plan.digests, obs.digest)
-        lines.append(f":{obs.kind} {digest} {int(obs.scope)} {int(obs.skip)}\t{path}")
+        lines.append(f":{obs.kind} {digest} {int(obs.skip)}\t{path}")
     answers = keyed(judge([*lines, "="]))
     if answers.keys() != plan.rows.keys():
         raise ValueError("judge paths changed between observation and review")

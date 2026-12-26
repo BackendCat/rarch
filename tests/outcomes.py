@@ -124,7 +124,7 @@ def transaction(base, mode, cases):
 def predictions(cases):
     # The wire uses independent nonzero identities for distinct contents.
     alphabet = ["", "o", "n", "p", "x", "v", "w"]
-    lines = [":D ? 0 0\tetc"]
+    lines = [":D ? 0\tetc"]
     for path, row in cases.items():
         retire = 0 if row.mode in ("replace", "remove") else 2 if row.mode == "receive" else 1
         owner = 1 if row.mode == "same" else 2
@@ -136,7 +136,7 @@ def predictions(cases):
             lines.append(f"+a {owner} {step} {int(row.new_backup)} {alphabet.index(row.new)} 0 {hold}\t{path}")
         for suffix, content in (("", row.disk), (".pacnew", row.pending), (".pacsave", row.saved)):
             kind = "f" if content else "-"
-            lines.append(f":{kind} {alphabet.index(content)} 1 {int(row.exclude)}\t{path}{suffix}")
+            lines.append(f":{kind} {alphabet.index(content)} {int(row.exclude)}\t{path}{suffix}")
     lines.append("=")
     answers = {}
     for line in judge(lines):

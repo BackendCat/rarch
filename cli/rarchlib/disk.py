@@ -14,12 +14,10 @@ def observe(root: Path, plan: Projection, skip=lambda path: False):
     disk, errors = {}, []
     base = os.open(root, DIRECTORY)
     try:
-        for path, marks in plan.rows.items():
-            scope = (path.startswith("etc/") or path.endswith((".pacnew", ".pacsave"))
-                     or any(m.backup for m in marks))
+        for path in plan.rows:
             try:
-                kind, digest = inspect(base, path, plan.rows, scope)
-                disk[path] = Observation(kind, digest, scope, skip(path))
+                kind, digest = inspect(base, path, plan.rows, path in plan.content)
+                disk[path] = Observation(kind, digest, skip(path))
             except (OSError, ValueError, RecursionError) as error:
                 errors.append(f"cannot observe {path!r} - {error}")
     finally:

@@ -8,6 +8,8 @@ from Rattle.paths.types.Kind use Leaf, Directory, Pending, Saved
 from Rattle.files.types use Family, Item, Change
 from Rattle.files.specs use judge
 from Rattle.owners.types use Claim, Disk, Verdict
+from Rattle.owners.types.Disk use Missing, File
+from Rattle.core.specs.Sequences.Search use starts_with, ends_with
 from Rattle.owners.types.Claim use KeepFile, KeepDirectory, AddFile, AddDirectory, RemoveFile, RemoveDirectory
 from Rattle.owners.types.Verdict use Clear, Unowned
 from Rattle.owners.specs use check
@@ -64,9 +66,14 @@ roles (m ∷ ms) = role m.claim.role m.kind ++ roles ms
 abbrev pub evidence : Observations → Path → Option Seen
 evidence obs path = lookup obs (same path)
 
+abbrev pub content : Disk → Option ℕ → Option ℕ
+content Missing (Some x) = cond (eqb x 0) (Some 0) None
+content File (Some x) = cond (ltb 0 x) (Some x) None
+content _ _ = None
+
 abbrev pub bytes : Option Seen → Option ℕ
 bytes None = None
-bytes (Some s) = s.digest
+bytes (Some s) = content s.disk s.digest
 
 abbrev pub family : Option ℕ → Option ℕ → Option ℕ → Option Family
 family (Some d) (Some p) (Some s) = Some (record { active = d; pending = p; saved = s; rotated = 0 })
@@ -74,8 +81,8 @@ family _ _ _ = None
 
 abbrev pub observed : Path → Observations → Group → Seen → Option Family
 observed path obs g d = cond g.sides
-  (family d.digest (bytes (evidence obs (pending path))) (bytes (evidence obs (saved path))))
-  (family d.digest (Some 0) (Some 0))
+  (family (bytes (Some d)) (bytes (evidence obs (pending path))) (bytes (evidence obs (saved path))))
+  (family (bytes (Some d)) (Some 0) (Some 0))
 
 abbrev pub answer : Item → Item → Option Change → Answer
 answer _ _ None = Unknown
@@ -86,13 +93,18 @@ eligible _ Clear = true
 eligible g Unowned = g.incoming.backup && eqb g.old.owner 0
 eligible _ _ = false
 
+abbrev pub needs_bytes : Path → Group → Bool
+needs_bytes path g = g.auxiliary || g.hold || g.old.backup || g.incoming.backup
+  || starts_with eqb path [ 101, 116, 99, 47 ]
+  || ends_with eqb path (pending []) || ends_with eqb path (saved [])
+
 abbrev pub resolve : Path → Observations → Group → Seen → Verdict → Answer
 resolve path obs g d v =
   cond (not (eligible g v)) (Conflict v)
   (cond (g.auxiliary && g.direct) Overlap
   (cond (ltb 0 g.directory && ltb 0 g.incoming.owner && not (eqb g.directory g.incoming.owner))
     DirectoryTransfer
-  (cond (not d.scope || (eqb g.old.owner 0 && eqb g.incoming.owner 0)) OwnershipOnly
+  (cond (not (needs_bytes path g) || (eqb g.old.owner 0 && eqb g.incoming.owner 0)) OwnershipOnly
     (answer g.old g.incoming
       (judge g.old g.incoming (record { hold = g.hold; skip = d.skip }) (observed path obs g d))))))
 
