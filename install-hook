@@ -1,30 +1,133 @@
-#!/bin/sh
-set -eu
-export PATH=/usr/bin
-umask 022
-cd "$(dirname "$0")"
-dir=/usr/local/lib/rarch
-hooks=/etc/pacman.d/hooks
-name=00-rarch.hook
-if [ -L "$hooks/$name" ] || { [ -e "$hooks/$name" ] && ! cmp -s "hooks/$name" "$hooks/$name"; }; then
-    echo "Another hook uses $hooks/$name. Check it first." >&2
-    exit 1
-fi
-case "${1-}" in
-    enable)
-        command -v cmp >/dev/null || { echo "Install diffutils first." >&2; exit 1; }
-        if [ "$(pacman-conf HookDir | tail -n 1)" != "$hooks/" ]; then
-            echo "Use the default pacman hook directory to enable rarch." >&2
-            exit 1
-        fi
-        mkdir -p "$dir/rarchlib" "$hooks"
-        install -m644 hooks/pretransaction.py rarch "$dir/"
-        install -m644 rarchlib/*.py "$dir/rarchlib/"
-        install -m755 rarchlib/judge "$dir/rarchlib/"
-        install -m644 "hooks/$name" "$hooks/"
-        ;;
-    disable)
-        rm -f "$hooks/$name"
-        ;;
-    *) echo "Usage: $0 enable|disable" >&2; exit 2 ;;
-esac
+#!/usr/bin/python3 -ISB
+"""Manage the optional pacman hook between transactions."""
+import ctypes
+import errno
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import stat
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+SOURCE = Path(__file__).resolve().parent
+PRIVATE = Path("/usr/local/lib/rarch")
+HOOK = Path("/etc/pacman.d/hooks/00-rarch.hook")
+PARENTS = (Path("/usr/local"), PRIVATE.parent, Path("/etc/pacman.d"), HOOK.parent)
+MANIFEST = ".installed"
+
+
+def exists(path, kind):
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    if info.st_uid or info.st_mode & 0o022 or not kind(info.st_mode):
+        sys.exit(f"Check ownership, permissions and type of {path} first.")
+    return True
+
+
+def inventory(folder):
+    files = {}
+    for path in folder.iterdir():
+        if path == folder / MANIFEST:
+            continue
+        if path == folder / "rarchlib":
+            exists(path, stat.S_ISDIR)
+            contents = path.iterdir()
+        else:
+            contents = [path]
+        for item in contents:
+            exists(item, stat.S_ISREG)
+            files[str(item.relative_to(folder))] = hashlib.sha256(item.read_bytes()).hexdigest()
+    return files
+
+
+def enable(installed, created):
+    dirs = subprocess.check_output(["/usr/bin/pacman-conf", "HookDir"], text=True).splitlines()
+    if dirs != [str(HOOK.parent) + "/"]:
+        sys.exit("Use the default pacman hook directory to enable rarch.")
+    for path in PARENTS:
+        if not exists(path, stat.S_ISDIR):
+            path.mkdir()
+            created.add(str(path))
+    # Stage both pieces on their destination filesystems. Publish the hook last.
+    with (TemporaryDirectory(dir=PRIVATE.parent) as tmp,
+          TemporaryDirectory(dir=HOOK.parent) as hooks):
+        stage = Path(tmp) / "rarch"
+        (stage / "rarchlib").mkdir(parents=True)
+        lib = SOURCE / "rarchlib"
+        for src in (SOURCE / "hooks/pretransaction.py", SOURCE / "rarch", *lib.glob("*.py"), lib / "judge"):
+            dest = stage / ("rarchlib" if src.parent == lib else "") / src.name
+            shutil.copyfile(src, dest)
+            dest.chmod(0o755 if src.name == "judge" else 0o644)
+        (stage / MANIFEST).write_text(json.dumps([sorted(created), inventory(stage)]))
+        trigger = Path(hooks) / HOOK.name
+        shutil.copyfile(SOURCE / "hooks" / HOOK.name, trigger)
+        if installed:
+            # Linux RENAME_EXCHANGE leaves the old complete tree in tmp.
+            exchange = ctypes.CDLL(None, use_errno=True).renameat2
+            if exchange(-100, bytes(stage), -100, bytes(PRIVATE), 2):
+                raise OSError(ctypes.get_errno(), "cannot switch rarch releases")
+        else:
+            stage.rename(PRIVATE)
+        trigger.replace(HOOK)
+
+
+def tidy(created):
+    for path in reversed(PARENTS):
+        if str(path) in created:
+            try:
+                path.rmdir()
+            except OSError as error:
+                if error.errno not in (errno.ENOENT, errno.ENOTEMPTY):
+                    raise
+
+
+def main():
+    if len(sys.argv) != 2 or sys.argv[1] not in ("enable", "disable", "remove"):
+        sys.exit("Usage: ./install-hook enable|disable|remove")
+    action = sys.argv[1]
+    os.umask(0o022)
+    for path in (Path("/"), Path("/etc"), *PARENTS[2:]):
+        exists(path, stat.S_ISDIR)
+    if exists(HOOK, stat.S_ISREG) and HOOK.read_bytes() != (SOURCE / "hooks" / HOOK.name).read_bytes():
+        sys.exit(f"Another hook uses {HOOK}. Check it first.")
+    if action == "disable":
+        HOOK.unlink(missing_ok=True)
+        return
+    for path in (Path("/usr"), *PARENTS[:2]):
+        exists(path, stat.S_ISDIR)
+    installed = exists(PRIVATE, stat.S_ISDIR)
+    created = set()
+    if installed:
+        marker = PRIVATE / MANIFEST
+        if not exists(marker, stat.S_ISREG):
+            sys.exit(f"Check the existing directory {PRIVATE} first.")
+        parents, files = json.loads(marker.read_text())
+        if files != inventory(PRIVATE):
+            sys.exit(f"Files in {PRIVATE} have changed. Check them first.")
+        created.update(parents)
+    elif HOOK.exists():
+        sys.exit(f"Check the existing hook {HOOK} first.")
+    if action == "enable":
+        try:
+            enable(installed, created)
+        except BaseException:
+            if not PRIVATE.exists():
+                tidy(created)
+            raise
+    else:
+        HOOK.unlink(missing_ok=True)
+        if installed:
+            shutil.rmtree(PRIVATE)
+            tidy(created)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(str(error))

@@ -44,6 +44,7 @@ into `/src` there. Place an empty `/.rarch-disposable` marker inside it.
 Run as root in the outer test container. Use an absolute path for ROOT.
 
 ```sh
+python3 -B tests/install.py OTHER_FRESH_ROOT
 python3 -B tests/hook-live.py ROOT
 ```
 
