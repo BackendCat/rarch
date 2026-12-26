@@ -1,7 +1,7 @@
 #!/bin/bash
 # As root in a container of Arch Linux: makes an ordinary user, who unpacks the release and runs the tests on it.
 set -euo pipefail
-pacman -Syu --noconfirm --needed python fakeroot bubblewrap curl zstd
+pacman -Syu --noconfirm --needed python fakeroot bubblewrap curl zstd diffutils
 useradd -m tester
 # The image of Arch has lost the rights of these two files, which tests/live.sh needs.
 setcap cap_setuid=ep /usr/bin/newuidmap
