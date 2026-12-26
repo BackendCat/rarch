@@ -25,14 +25,16 @@ mkdir -p "$out/$name/rarchlib"
 install -m 755 rarch "$out/$name/"
 install -m 644 rarchlib/*.py "$out/$name/rarchlib/"
 install -m 755 "$judge" "$out/$name/rarchlib/judge"
-install -m 644 LICENSE README.md "$out/$name/"
+install -m 644 LICENSE README.md CHANGELOG.md "$out/$name/"
+mkdir "$out/$name/docs"
+install -m 644 docs/*.md "$out/$name/docs/"
 # Rattle's library is linked into the judge. Not every part of it is in there, but all its licenses are given, since that is
 # simpler to keep true than a choice. Those of code that it follows closely are in rattle/third_party.
 {
   echo "rarch is under the MIT license, in the file LICENSE beside this one."
   echo "Its judge contains parts of Rattle's library, https://github.com/anthropics/rattle, under the licenses below."
   find $upstream/LICENSE $upstream/NOTICE $upstream/rattle/NOTICE $upstream/rattle/library \
-    $upstream/rattle/third_party/{bumpalo,crossbeam,fdlibm,flume,rustix} -type f ! -name '*.rt' \
+    $upstream/rattle/third_party/{bumpalo,crossbeam,fdlibm,flume,rustix} -type f ! -name '*.rt' ! -name '*.antt' \
     \( -iname '*license*' -o -iname 'copying*' -o -iname 'copyright*' -o -iname 'notice*' \) -print0 | LC_ALL=C sort -z |
     while IFS= read -r -d '' file; do
       printf '\n%s\n%s\n\n' "$(printf '=%.0s' {1..80})" "${file#"$upstream/"}"
