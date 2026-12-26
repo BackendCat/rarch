@@ -142,7 +142,8 @@ To use the other system's rules, pass `--config "$root/etc/pacman.conf"` to both
 
 Stage only packages to install together. Names must contain `.pkg.tar`
 and must not end in `.sig`. Unchecked entries give status 2.
-Folder mode skips dependency resolution, removals and AUR helpers.
+Folder mode assumes filename order. Another order can change which files return after a handover.
+It skips dependencies, removals and AUR helpers.
 A normal run follows pacman's `IgnorePkg`.
 Check again if the package set, repository data or file rules change.
 

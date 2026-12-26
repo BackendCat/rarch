@@ -21,7 +21,7 @@ by the SHA-256 in the package's own list, and says `unknown` if the two disagree
 | No old owner, D present and C false | Conflict, even with U or E |
 | U | Keep D |
 | Old owner upgraded, another package takes this present file | Keep D for extraction, even with B |
-| As above but D absent and recipient runs first | Apply removal **after** extraction |
+| D absent, recipient first (filename order in folders) | Apply removal **after** extraction |
 | Same owner upgrades and C | Keep D |
 | Old entry retired, including a separate replacement removal | Apply removal now |
 | Otherwise | Keep D |
