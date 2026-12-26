@@ -20,7 +20,7 @@ off     /etc/pam.d/groupmems  shadow 4.20.5.arch1-1 has no such file, yours goes
 back    /etc/xdg/autostart/at-spi-dbus-bus.desktop  you deleted it, at-spi2-core 2.62.2-1 brings it back
 merge   /etc/makepkg.conf  pacman 7.1.0.r9.g54d9411-4 puts its default in makepkg.conf.pacnew
 merge   /etc/ssh/sshd_config  openssh 10.6p2-1 puts its default in sshd_config.pacnew
-Keep a copy first: mkdir -p ~/before-2026-12-26 && cp -a --parents -t ~/before-2026-12-26 /etc/avahi /etc/makepkg.conf.pacnew /usr/lib/systemd/system/nginx.service
+Keep a copy first: mkdir ~/before-2026-12-26-101530 && cp -a --parents -t ~/before-2026-12-26-101530 /etc/avahi /etc/makepkg.conf.pacnew /usr/lib/systemd/system/nginx.service
 ```
 
 This is a system of June 2026 with a few edits, asked in December. [`tests/live.sh`](tests/live.sh) builds it, lets pacman do the upgrade, and checks each line. pacman names `groupmems` and `sshd_config` while it writes. The rest happens without a word.
@@ -30,11 +30,11 @@ It keeps an edit only in files that their package lists as a backup. Of the 6,95
 ## Install
 
 ```sh
-curl -fLO https://github.com/BackendCat/rarch/releases/download/v0.1.0/rarch-0.1.0-linux-x86_64.tar.gz &&
-gh attestation verify rarch-0.1.0-linux-x86_64.tar.gz --repo BackendCat/rarch \
-  --signer-workflow BackendCat/rarch/.github/workflows/release.yml --source-ref refs/tags/v0.1.0 &&
-tar -xf rarch-0.1.0-linux-x86_64.tar.gz &&
-rarch-0.1.0-linux-x86_64/rarch
+curl -fLO https://github.com/BackendCat/rarch/releases/download/v0.1.1/rarch-0.1.1-linux-x86_64.tar.gz &&
+gh attestation verify rarch-0.1.1-linux-x86_64.tar.gz --repo BackendCat/rarch \
+  --signer-workflow BackendCat/rarch/.github/workflows/release.yml --source-ref refs/tags/v0.1.1 &&
+tar -xf rarch-0.1.1-linux-x86_64.tar.gz &&
+rarch-0.1.1-linux-x86_64/rarch
 ```
 
 The second command is optional, so leave out its two lines if you like: it asks GitHub whether [this workflow](.github/workflows/release.yml) made the archive, and needs [gh](https://cli.github.com). rarch needs `python` and `fakeroot`. There is no AUR package yet.
@@ -50,6 +50,9 @@ The second command is optional, so leave out its two lines if you like: it asks 
 | `back` | Bring back a file that you deleted |
 | `merge` | Keep your file and put the new default beside it. `pacdiff` helps afterwards |
 | `stays` | Leave your file as it is. Only shown with `--all` |
+
+If a folder link and files behind it would both be lost, the command saves the link in the first folder and the files in a
+second one that ends in `-behind-1`. Upgrade only after it ended without an error.
 
 | Exit status | Meaning |
 |---|---|

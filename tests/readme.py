@@ -11,7 +11,7 @@ from rarchlib.command import VERSION
 
 readme = (TOP / "README.md").read_text()
 answer = (TOP / "tests/live.txt").read_text()
-assert re.sub(r"before-\d{4}-\d\d-\d\d", "before-DATE", readme).count(answer) == 1, "the example isn't tests/live.txt"
+assert re.sub(r"before-\d{4}-\d\d-\d\d-\d{6}", "before-DATE", readme).count(answer) == 1, "the example isn't tests/live.txt"
 table = set(re.findall(r"^\| `(\w+)` \|", readme, re.M))
 assert table == set(WORDS), (table, WORDS)
 text = subprocess.run([sys.executable, TOP / "rarch", "--help"], text=True, capture_output=True, check=True).stdout

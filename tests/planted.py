@@ -55,6 +55,12 @@ TESTS = [
     ("a silent server costs seconds, not minutes", "rarchlib/heads.py", "dead = silent(first, progress, folder)", "dead = ()",
      "upgrade.Plan.test_server_that_never_answers"),
     ("a list cut short is an error", "rarchlib/records.py", "if not engine.eof:", "if False:", "judge.Lists.test_bad_mtree"),
+    ("save a link and its child separately", "rarchlib/answer.py", "depth += parent in disk.links", "depth += 0",
+     "upgrade.Plan.test_copy_through_folder_link"),
+    ("no copy takes an earlier one of the same day", "rarchlib/answer.py", "%Y-%m-%d-%H%M%S", "%Y-%m-%d",
+     "upgrade.Plan.test_second_copy_on_the_same_day"),
+    ("a command given again takes no copy", "rarchlib/answer.py", 'f"mkdir {folder}', 'f"mkdir -p {folder}',
+     "upgrade.Plan.test_second_copy_on_the_same_day"),
 ]
 
 

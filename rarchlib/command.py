@@ -14,7 +14,7 @@ from .disk import Disk
 from .progress import Progress
 from .plan import JUDGE, Change
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 ERRORS = (*heads.ERRORS, subprocess.SubprocessError, sqlite3.Error, OverflowError)
 
 

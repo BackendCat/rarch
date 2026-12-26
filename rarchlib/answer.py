@@ -72,10 +72,7 @@ def tell(root, change, report, disk, troubles, notes, everything, received, seco
         if len(rows) > limit:
             print(f"{kind:<8}and {len(rows) - limit} more, see --all")
     if lines["lost"]:
-        folder = f"~/before-{datetime.date.today()}"
-        files = " ".join(shlex.quote(base + path) for path, _ in sorted(lines["lost"]))
-        sudo = "sudo " if any(path in disk.guessed for path, _ in lines["lost"]) else ""
-        print(f"Keep a copy first: mkdir -p {folder} && {sudo}cp -a --parents -t {folder} {files}")
+        print("Keep a copy first: " + copy_command(base, lines["lost"], disk))
 
     scripts = sum(p.script for p in change.new.values())
     if scripts:
@@ -93,6 +90,27 @@ def tell(root, change, report, disk, troubles, notes, everything, received, seco
     if troubles or lines["unknown"]:
         return 2
     return 1 if lines["lost"] or lines["off"] or lines["refuse"] else 0
+
+
+def copy_command(base, lost, disk):
+    # cp --parents can't go through a link that it has just copied. So each level behind a lost link gets its own folder.
+    # The time in the name and mkdir without -p keep a second copy of the same day from overwriting the first.
+    groups = defaultdict(list)
+    for path, _ in sorted(lost):
+        depth = 0
+        parent = path.rpartition("/")[0]
+        while parent:
+            depth += parent in disk.links
+            parent = parent.rpartition("/")[0]
+        groups[depth].append(path)
+    now = f"{datetime.datetime.now():%Y-%m-%d-%H%M%S}"
+    steps = []
+    for depth, paths in sorted(groups.items()):
+        folder = f"~/before-{now}" + (f"-behind-{depth}" if depth else "")
+        files = " ".join(shlex.quote(base + path) for path in paths)
+        sudo = "sudo " if any(path in disk.guessed for path in paths) else ""
+        steps.append(f"mkdir {folder} && {sudo}cp -a --parents -t {folder} {files}")
+    return " && ".join(steps)
 
 
 def judged(path, o, change):

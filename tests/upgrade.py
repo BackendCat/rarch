@@ -404,6 +404,68 @@ class Plan(System):
         kept = kept / str(self.root / "etc")[1:]
         self.assertEqual(((kept / "x y").read_text(), os.readlink(kept / "l")), ("edit", "mine"))
 
+    def test_copy_through_folder_link(self):
+        """Do what the last line says, let pacman upgrade, and look for each edit in the copies."""
+        name = "opt/site/config file"
+        for case, link, others in (("no link", None, ()), ("relative", "store", ()), ("absolute", "/store", ()),
+                                   ("another file after it", "store", ("usr/lib/z",)), ("nested", "store", ("opt/site/deep/f",)),
+                                   ("only the link", "store", None)):
+            with self.subTest(case):
+                self.doCleanups()
+                self.setUp()
+                edited = [] if others is None else [name, *others]
+                files = {name: "old", **{path: "old" for path in edited}}
+                self.install(files=files)
+                if link:
+                    (self.root / "opt").rename(self.root / "store")
+                    (self.root / "opt").symlink_to(f"{self.root}{link}" if link.startswith("/") else link)
+                if case == "nested":
+                    (self.root / "store/site").rename(self.root / "store/inner")
+                    (self.root / "store/site").symlink_to("inner")
+                for path in edited:
+                    self.put(path, f"edit of {path}")
+                self.publish(self.new(files=dict.fromkeys(files, "new")))
+                answer = subprocess.run([RARCH, "--config", self.config], text=True, capture_output=True, timeout=60).stdout
+                command, = (line.partition(": ")[2] for line in answer.splitlines() if line.startswith("Keep a copy first: "))
+                home = self.base.parent / "home"
+                home.mkdir()
+                env = dict(os.environ, HOME=str(home))
+                saved = subprocess.run(["bash", "-ec", command], env=env, text=True, capture_output=True)
+                self.assertEqual((saved.returncode, saved.stderr), (0, ""))
+                pacman(self.base, "-Syu")
+                kept = [folder / str(self.root)[1:] for folder in sorted(home.iterdir())]
+                for path in edited:
+                    self.assertEqual((self.root / path).read_text(), "new")
+                    copies = [(folder / path).read_text() for folder in kept if (folder / path).is_file()]
+                    self.assertEqual(copies, [f"edit of {path}"])
+                if link:
+                    self.assertTrue(os.readlink(kept[0] / "opt").endswith("store"))
+                if case == "nested":
+                    self.assertEqual(os.readlink(kept[1] / "opt/site"), "inner")
+
+    def test_second_copy_on_the_same_day(self):
+        """Two upgrades, an edit before each. The second copy, or the first command given again, must not take the first copy."""
+        self.install()
+        home = self.base.parent / "home"
+        home.mkdir()
+        env = dict(os.environ, HOME=str(home))
+        commands = []
+        for version in ("2-1", "3-1"):
+            self.put("etc/x", f"edit before {version}")
+            archive = self.new(files={"etc/x": f"new {version}"}, version=version)
+            folder = self.base / version
+            folder.mkdir()
+            archive = archive.rename(folder / archive.name)
+            answer = subprocess.run([RARCH, "--config", self.config, folder], text=True, capture_output=True, timeout=60).stdout
+            commands.append(answer.partition("Keep a copy first: ")[2])
+            subprocess.run(["bash", "-ec", commands[-1]], env=env, check=True)
+            pacman(self.base, "-U", archive)
+            time.sleep(1)  # The name of the folder counts in seconds.
+        again = subprocess.run(["bash", "-c", commands[0]], env=env, text=True, capture_output=True)
+        self.assertNotEqual(again.returncode, 0)
+        kept = [(folder / str(self.root)[1:] / "etc/x").read_text() for folder in sorted(home.iterdir())]
+        self.assertEqual(kept, ["edit before 2-1", "edit before 3-1"])
+
     def test_other_version_of_pacman(self):
         self.install()
         self.publish(self.new())

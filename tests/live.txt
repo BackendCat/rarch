@@ -7,4 +7,4 @@ off     /etc/pam.d/groupmems  shadow 4.20.5.arch1-1 has no such file, yours goes
 back    /etc/xdg/autostart/at-spi-dbus-bus.desktop  you deleted it, at-spi2-core 2.62.2-1 brings it back
 merge   /etc/makepkg.conf  pacman 7.1.0.r9.g54d9411-4 puts its default in makepkg.conf.pacnew
 merge   /etc/ssh/sshd_config  openssh 10.6p2-1 puts its default in sshd_config.pacnew
-Keep a copy first: mkdir -p ~/before-DATE && cp -a --parents -t ~/before-DATE /etc/avahi /etc/makepkg.conf.pacnew /usr/lib/systemd/system/nginx.service
+Keep a copy first: mkdir ~/before-DATE && cp -a --parents -t ~/before-DATE /etc/avahi /etc/makepkg.conf.pacnew /usr/lib/systemd/system/nginx.service

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.1 - 2026-12-26
+
+**If you use 0.1.0, update before you follow its `Keep a copy first` command.** After that command an upgrade could still delete an
+edit, in two cases:
+
+- You had put a link in place of a package's folder, and a file that you edited behind it was `lost` too. The command saved the
+  link only and ended with an error for the file (`File exists` or `are the same file`). Now each gets its own folder.
+- You ran it twice on one day and the same file was in both. The second copy replaced the first without a word. Now the folder's
+  name has the time in it, and a command given again stops.
+
+Nothing else in the answer changed.
+
 ## 0.1.0 - 2026-12-26
 
 The first version. [docs/guarantees.md](docs/guarantees.md) lists what it promises, and what holds each promise.

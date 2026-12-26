@@ -1,6 +1,6 @@
 # What rarch promises
 
-The rows are about version 0.1.0. *Proof*: AnTT, the prover of Rattle, checked the theorem or contract for every input, in a
+The rows are about version 0.1.1. *Proof*: AnTT, the prover of Rattle, checked the theorem or contract for every input, in a
 build with proofs. *Tests* are named `file: function` or by their table in `tests/`, and include comparisons with pacman itself.
 *Nothing*: it is meant, and no check holds it.
 
@@ -59,7 +59,8 @@ Python: tested, not proved.
 |---|---|---|
 | NoUpgrade, NoExtract and IgnorePkg count as in pacman | tests | `upgrade.py: Policy` |
 | A package that replaces another, and a file that goes from one to another, are followed | tests | `upgrade.py: Owners` |
-| The copy that the last line proposes has the files, also with spaces and links | tests | `upgrade.py: test_the_copy_that_it_proposes` |
+| The copy that the last line proposes has the files, also with spaces and links | tests | `upgrade.py: test_the_copy_that_it_proposes`, `test_copy_through_folder_link` |
+| A second copy on the same day leaves the first as it is | tests | `upgrade.py: test_second_copy_on_the_same_day` |
 | The order in which pacman installs is the one that it prints | tests, 32 packages | `real.py` |
 
 ## What we rely on
