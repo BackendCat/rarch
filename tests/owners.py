@@ -1,6 +1,6 @@
 from itertools import permutations, product
 from unittest import TestCase, main
-from rarchlib.plan import Change, Checked, Conflict, Package, conflicts, judge, project, review
+from rarchlib.plan import Change, Observation, Package, judge, project, review
 
 
 def package(name, *files):
@@ -14,34 +14,52 @@ class Owners(TestCase):
         c = package("c", "usr/one")
         d = package("d", "usr")
         cases = [
-            ((a,), (), (b,), {"usr": "D"}, []),
-            ((a,), ("a",), (c,), {"usr/one": "f"}, []),
-            ((a,), (), (c,), {}, [Conflict("usr/one", "TwoOwners", ("a", "c"))]),
-            ((), (), (a, b, d), {}, [Conflict("usr", "FileAndDirectory", ("a", "b", "d"))]),
-            ((), (), (b,), {"usr/two": "f"}, [Conflict("usr/two", "Unowned", ("b",))]),
-            ((a,), ("a",), (c,), {"usr/one": "!"}, [Conflict("usr/one", "Configuration", ("a", "c"))]),
-            ((), (), (b,), {"usr": "/"}, [Conflict("usr", "Escape", ("b",))]),
+            ((a,), (), (b,), "usr", "D", "OwnershipOnly"),
+            ((a,), ("a",), (c,), "usr/one", "f", "OwnershipOnly"),
+            ((a,), (), (c,), "usr/one", "f", "TwoOwners"),
+            ((), (), (a, b, d), "usr", "-", "FileAndDirectory"),
+            ((), (), (b,), "usr/two", "f", "Unowned"),
+            ((), (), (b,), "usr", "/", "Escape"),
         ]
-        for old, removed, added, disk, expected in cases:
+        for old, removed, added, path, kind, expected in cases:
             for before, after in product(permutations(old), permutations(added)):
                 change = Change(before, frozenset(removed), after)
-                self.assertEqual(conflicts(change, project(change), disk), expected)
+                plan = project(change)
+                disk = {key: Observation("-", "") for key in plan.rows}
+                disk[path] = Observation(kind)
+                self.assertEqual(review(plan, disk)[path], expected)
 
     def test_escaping_names(self):
-        for path in ("../x", "/x", "a/./x", "a//x", "a/../x", "a\0x", "x\n"):
+        for path in ("../x", "/x", "a/./b", "a//x", "a/../x", "a\0x", "x\n"):
             with self.assertRaisesRegex(ValueError, "path escapes"):
                 project(Change((), frozenset(), (package("bad", path),)))
 
-    def test_final_plan(self):
-        old = package("before", "bin/tool")
-        replacement = package("after", "bin/tool")
-        other = package("kept", "bin/other")
-        expected = Checked((replacement, other), ("before",))
-        for installed in permutations((old, other)):
-            change = Change(installed, frozenset(["before"]), (replacement,))
-            self.assertEqual(review(change, {"bin": "D", "bin/tool": "f"}), expected)
-            with self.assertRaisesRegex(ValueError, "missing disk observation"):
-                review(change, {"bin": "D"})
+    def test_all_observations_required(self):
+        before = Package("first", "1-1", ("etc/d/file",), {"etc/d/file": "old"})
+        after = Package("second", "2-1", ("etc/d/file",), hashes={"etc/d/file": "new"})
+        kept = package("other", "etc/d/file.pacnew")
+        for installed in permutations((before, kept)):
+            plan = project(Change(installed, frozenset(["first"]), (package("first"), after)))
+            keys = {"etc", "etc/d", "etc/d/file", "etc/d/file.pacnew", "etc/d/file.pacsave"}
+            self.assertEqual(set(plan.rows), keys)
+            self.assertEqual({m.owner for m in plan.rows["etc/d/file.pacnew"]}, {"first", "second", "other"})
+            disk = {key: Observation("-", "", True) for key in keys}
+            disk["etc/d/file"] = Observation("f", "edit", True)
+            judged = review(plan, disk)
+            self.assertEqual(set(judged), keys)
+            self.assertEqual(judged["etc/d/file"].active_lost, 1)
+            for key in keys:
+                missing = review(plan, {k: v for k, v in disk.items() if k != key})
+                self.assertEqual(missing[key], "Unobserved")
+                if key.endswith((".pacsave", ".pacnew")):
+                    self.assertEqual(missing["etc/d/file"], "Unknown")
+
+    def test_transfer_to_a_different_directory_owner(self):
+        for owner, expected in (("a", "OwnershipOnly"), ("b", "DirectoryTransfer")):
+            old = package("a", "opt/dir/", "opt/dir/file")
+            incoming = package(owner, "opt/dir")
+            plan = project(Change((old,), frozenset(["a"]), (incoming,)))
+            self.assertEqual(review(plan, {"opt/dir": Observation("d")})["opt/dir"], expected)
 
     def test_all_short_rows(self):
         rows = ["".join(row) for n in range(5) for row in product("kKrRaA", repeat=n)]

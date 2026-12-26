@@ -1,141 +1,190 @@
-"""Read an existing plan. Only pacman decides the sync target list."""
+"""Review staged archives or pacman's private, refreshed upgrade plan."""
 from argparse import ArgumentParser
 from dataclasses import replace
 from pathlib import Path
-import os
-import re
+from tempfile import TemporaryDirectory
+import hashlib
 import subprocess
 import sys
 import tarfile
 
-from . import readers
+from . import readers, snapshot
 from .disk import observe
-from .plan import Change, Checked, Package, project, review
+from .plan import Change, Outcome, Package, project, review, transitions
 
 ARCHIVES = (".pkg.tar", ".pkg.tar.zst", ".pkg.tar.gz", ".pkg.tar.xz")
-PRINT = "%r\t%n\t%v\t%f\t%h"
+ERRORS = (ValueError, OSError, EOFError, subprocess.SubprocessError, tarfile.TarError, RecursionError)
+INCOMPLETE = {"Unknown", "Overlap", "Unobserved"}
+CONFLICTS = {"TwoOwners", "FileAndDirectory", "DirectoryTransfer", "Escape", "Unowned", "Configuration"}
 
 
 def main():
-    parser = ArgumentParser(prog="rarch", description="Read-only Arch package preflight. No signature checks.")
+    parser = ArgumentParser(prog="rarch", description="Preview edits and pending files at risk in an upgrade.")
     check = parser.add_subparsers(required=True).add_parser("check", help="check an upgrade")
-    check.add_argument("folder", nargs="?", type=Path, help="staged packages instead of pacman -Su --print")
+    check.add_argument("folder", nargs="?", type=Path, help="staged archives in filename order")
     check.add_argument("--root", type=Path, default=Path("/"))
     check.add_argument("--dbpath", type=Path)
     check.add_argument("--cache", type=Path)
-    check.add_argument("--config", type=Path, help="pacman.conf used for the print operation")
-    check.add_argument("--remove", action="append", default=[], metavar="NAME")
+    check.add_argument("--config", type=Path, help="pacman.conf for file policy and paths")
+    check.add_argument("--download", action="store_true", help="fetch missing sync targets in private storage")
     check.add_argument("--history", type=Path, help="trusted installed name, version and SHA-256 per line")
     args = parser.parse_args()
     try:
         return preflight(args)
-    except (ValueError, OSError, subprocess.SubprocessError, tarfile.TarError, RecursionError) as error:
+    except ERRORS as error:
         print(f"incomplete check - {ascii(str(error))}", file=sys.stderr)
         return 2
 
 
 def preflight(args):
-    root = args.root.absolute()
-    db = (args.dbpath or root / "var/lib/pacman").absolute()
-    cache = args.cache or root / "var/cache/pacman/pkg"
-    installed = readers.local(db)
+    options = snapshot.settings(args)
+    print(f"root {str(options.root)!r}  db {str(options.db)!r}  config {str(options.config)!r}")
+    print(f"cache {', '.join(repr(str(p)) for p in options.caches)}")
+    if (options.db / "db.lck").exists():
+        raise ValueError("installed database locked")
+    installed = readers.local(options.db)
+    stamp = hashlib.sha256()
+    for package in installed:
+        stamp.update(repr((package.name, package.version, package.files, package.backup)).encode())
+    print(f"installed records sha256 {stamp.hexdigest()}")
+    print(f"NoUpgrade {options.upgrade!r}  NoExtract {options.exclude!r}")
+
+    errors = []
+    if args.folder:
+        if args.download:
+            raise ValueError("--download requires a sync plan")
+        print("staged subset only, in filename order, no separate removals")
+        added = staged(args.folder, errors)
+        removed = frozenset()
+    else:
+        print("private refresh, default replacement answers, confirmation declined")
+        added, removed = synced(options, installed, args.download, errors)
+
     if args.history:
         installed = history(installed, args.history)
-    if args.folder:
-        added = staged(args.folder)
-    else:
-        added = targets(root, db, cache, args.config)
-    old = {package.name for package in installed}
-    remove = frozenset(args.remove) | old.intersection(package.name for package in added)
-    change = Change(installed, remove, added)
-
-    if not args.folder:
-        for package in added:
-            for relation in package.replaces:
-                target = re.split(r"[<>=]", relation, maxsplit=1)[0]
-                if target in old and target not in remove:
-                    raise ValueError(f"{package.name} may replace {target}. Specify the removal explicitly")
-
-    disk = observe(root, change, project(change))
-    outcome = review(change, disk)
-    if not isinstance(outcome, Checked):
-        for issue in outcome:
-            print(f"{issue.reason}  {', '.join(issue.packages)}  {issue.path}")
-        return 1
-
-    print(f"clear - {len(added)} incoming, {len(remove)} retired, {len(disk)} paths checked on disk")
-    return 0
+    old = {p.name for p in installed}
+    retired = removed | old.intersection(p.name for p in added)
+    packages = []
+    for package in installed:
+        if package.name in retired:
+            try:
+                package = replace(package, hashes=readers.defaults(options.db, package))
+            except ERRORS as error:
+                errors.append(f"{package.name} mtree - {error}")
+        packages.append(package)
+    change = Change(tuple(packages), retired, added)
+    plan = project(change, lambda path: snapshot.matches(options.upgrade, path))
+    disk, failures = observe(options.root, plan, lambda path: snapshot.matches(options.exclude, path))
+    errors.extend(failures)
+    answers = review(plan, disk)
+    if (options.db / "db.lck").exists():
+        errors.append("installed database locked during check")
+    return display(change, plan, answers, disk, errors)
 
 
-def staged(folder):
+def staged(folder, errors):
     packages = []
     for path in sorted(folder.iterdir()):
         if path.name.endswith(".sig") and path.name[:-4].endswith(ARCHIVES):
-            print(f"signature unchecked {path.name!r}", file=sys.stderr)
+            print(f"signature unchecked {path.name!r}")
         elif path.name.endswith(ARCHIVES):
-            packages.append(read_archive(path))
+            try:
+                package = readers.package(path)
+                print(f"target {package.name} {package.version} sha256 {package.digest}")
+                packages.append(package)
+            except ERRORS as error:
+                errors.append(f"{path.name!r} - {error}")
         else:
-            raise ValueError(f"unsupported staged entry {path.name!r}")
+            errors.append(f"unsupported staged entry {path.name!r}")
     if not packages:
-        raise ValueError("no staged packages")
+        errors.append("no readable staged packages")
     return tuple(packages)
 
 
-def read_archive(path, expected=None):
-    try:
-        return readers.package(path, expected)
-    except (ValueError, OSError, tarfile.TarError) as error:
-        raise ValueError(f"{path.name!r} - {error}") from error
-
-
-def configured(root, db, config):
-    # An empty print result can also mean the sync database was missing.
-    reply = subprocess.run(["pacman-conf", "--config", config, "--rootdir", root, "--repo-list"],
-                           text=True, capture_output=True, stdin=subprocess.DEVNULL,
-                           env=dict(os.environ, LC_ALL="C"), timeout=30)
-    if reply.returncode or reply.stderr:
-        raise ValueError(f"pacman-conf failed {reply.stderr.strip()}")
-    databases = {}
-    for name in reply.stdout.splitlines():
-        if name in databases or not readers.NAME.fullmatch(name):
-            raise ValueError(f"invalid or duplicate repository {name!r}")
-        path = db / "sync" / (name + ".db")
-        try:
-            databases[name] = readers.sync(path)
-        except (ValueError, OSError, tarfile.TarError) as error:
-            raise ValueError(f"{path.name!r} - {error}") from error
-    if not databases:
-        raise ValueError("no sync repositories configured")
-    return databases
-
-
-def targets(root, db, cache, config):
-    config = config or root / "etc/pacman.conf"
-    databases = configured(root, db, config)
-    command = ["pacman", "--root", root, "--dbpath", db, "--cachedir", cache,
-               "--config", config, "-Su", "--print", "--print-format", PRINT]
-    reply = subprocess.run(command, text=True, capture_output=True, stdin=subprocess.DEVNULL,
-                           env=dict(os.environ, LC_ALL="C"), timeout=90)
-    if reply.returncode:
-        raise ValueError(f"pacman --print failed {reply.stderr.strip()}")
-    if reply.stderr:
-        print(f"pacman {reply.stderr.strip()!r}", file=sys.stderr)
-
+def synced(options, installed, download, errors):
     packages = []
-    for line in reply.stdout.split("\n"):
-        if not line:
-            continue
-        fields = line.split("\t")
-        if len(fields) != 5:
-            raise ValueError(f"unexpected pacman output {line!r}")
-        repo, name, version, filename, digest = fields
-        if repo not in databases:
-            raise ValueError(f"unconfigured repository {repo!r}")
-        record = databases[repo].get(name)
-        if not record or (record.version, record.filename, record.digest) != (version, filename, digest):
-            raise ValueError(f"pacman and sync database disagree for {name}")
-        packages.append(read_archive(cache / filename, record))
-    return tuple(packages)
+    with TemporaryDirectory(prefix="rarch-") as folder:
+        work = Path(folder)
+        command, databases = snapshot.refresh(options, work, installed)
+        selected = snapshot.targets(command, databases)
+        try:
+            removed = snapshot.removals(command, installed, selected)
+        except ERRORS as error:
+            errors.append(str(error))
+            removed = frozenset()
+        for repo, record in selected:
+            try:
+                packages.append(snapshot.archive(options, command, work, repo, record, download))
+            except ERRORS as error:
+                errors.append(f"{record.name} - {error}")
+    return tuple(packages), removed
+
+
+def display(change, plan, answers, disk, errors):
+    losses, notices, conflicts = [], [], []
+    for path, answer in sorted(answers.items()):
+        marks = plan.rows[path]
+        if isinstance(answer, Outcome):
+            describe(path, answer, plan, disk[path], losses, notices, conflicts)
+        elif answer in INCOMPLETE:
+            errors.append(f"{answer} {path!r} - check active file, defaults and side files")
+        elif answer in CONFLICTS:
+            names = sorted({m.owner for m in marks if answer != "TwoOwners" or m.role in "ka"})
+            conflicts.append(f"{answer}  {', '.join(names)}  {path!r}")
+        elif answer != "OwnershipOnly":
+            errors.append(f"unexpected judge response {answer!r}")
+    for issue in transitions(change):
+        conflicts.append(f"{issue.reason}  {', '.join(issue.packages)}  {issue.path}")
+
+    if errors:
+        print("partial findings only - the plan is incomplete")
+    for line in losses + notices + conflicts:
+        print(line)
+    for error in errors:
+        print(f"incomplete - {ascii(error)}", file=sys.stderr)
+
+    status = 2 if errors else 1 if losses or conflicts else 0
+    label = ("clear", "review", "incomplete")[status]
+    print(f"{label} - {len(change.add)} incoming, {len(change.remove)} retired, "
+          f"{len(disk)} paths observed, {len(losses)} losses")
+    return status
+
+
+def describe(path, file, plan, seen, losses, notices, conflicts):
+    def owner(index, role):
+        if not index:
+            return "-"
+        name = plan.names[index]
+        backup = any(m.owner == name and m.role == role and m.backup for m in plan.rows[path])
+        return f"{name} ({'backup' if backup else 'plain'})"
+
+    owners = f"{owner(file.old, 'r')} -> {owner(file.new, 'a')}"
+    pending, saved = path + ".pacnew", path + ".pacsave"
+    for name, lost in ((path, file.active_lost), (pending, file.pending_lost), (saved, file.saved_lost)):
+        if lost:
+            losses.append(f"lost  {name!r}  {owners}  save a copy before upgrading")
+
+    if file.pending != file.pacnew:
+        if file.pacnew:
+            notices.append(f"kept beside  {path!r}  incoming at {pending!r}  {owners}")
+        if file.pending:
+            for mark in plan.rows[pending]:
+                if mark.role == "k":
+                    conflicts.append(f"side file replaced  {pending!r}  owned by {mark.owner}")
+    elif file.pending:
+        notices.append(f"safe  {pending!r}  unchanged")
+    if file.rotated:
+        notices.append(f"kept beside  {saved!r}  moved to {saved + '.1'!r}")
+    elif file.saved:
+        notices.append(f"safe  {saved!r}  unchanged")
+    if file.pacsave and (file.saved != file.pacsave or file.rotated):
+        notices.append(f"kept beside  {path!r}  saved at {saved!r}  {owners}")
+    if file.active and file.active != file.original and file.active == file.final:
+        notices.append(f"safe  {path!r}  local bytes remain  {owners}")
+    if seen.skip and file.new:
+        notices.append(f"NoExtract  {path!r}  {'retained' if file.final else 'absent after upgrade'}")
+    elif file.new and not file.final:
+        conflicts.append(f"missing after transfer  {path!r}  {owners}")
 
 
 def history(installed: tuple[Package, ...], path):

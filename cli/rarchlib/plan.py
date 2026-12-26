@@ -1,11 +1,10 @@
-"""Project package lists onto paths. A directory has a final slash."""
+"""Transport per-owner entries and keyed observations to the Rattle judge."""
 from dataclasses import dataclass, field
 from pathlib import Path
 from subprocess import run
 from typing import Iterable
 
 JUDGE = Path(__file__).resolve().parents[2] / ".cache/judge"
-CLEAR = "Clear"
 
 
 @dataclass(frozen=True)
@@ -34,39 +33,118 @@ class Conflict:
 
 
 @dataclass(frozen=True)
-class Checked:
-    final: tuple[Package, ...]
-    retired: tuple[str, ...]
+class Mark:
+    role: str
+    owner: str
+    backup: bool
 
 
-def review(change: Change, disk: dict[str, str]) -> Checked | tuple[Conflict, ...]:
-    rows = project(change)
-    for path, claims in rows.items():
-        if affected(claims) and path not in disk:
-            raise ValueError(f"missing disk observation for {path!r}")
-    problems = transitions(change) + conflicts(change, rows, disk)
-    if problems:
-        return tuple(sorted(problems))
-
-    kept = [p for p in change.installed if p.name not in change.remove]
-    final = sorted([*kept, *change.add], key=lambda p: p.name)
-    return Checked(tuple(final), tuple(sorted(change.remove)))
+@dataclass(frozen=True)
+class Projection:
+    entries: tuple[str, ...]
+    rows: dict[str, tuple[Mark, ...]]
+    names: dict[int, str]
+    digests: dict[str, int]
 
 
-def affected(claims: str) -> bool:
-    return any(role in claims for role in "arAR")
+@dataclass(frozen=True)
+class Observation:
+    kind: str
+    digest: str | None = None
+    scope: bool = False
+    skip: bool = False
 
 
-def project(change: Change) -> dict[str, str]:
+@dataclass(frozen=True)
+class Outcome:
+    old: int
+    original: int
+    new: int
+    incoming: int
+    active: int
+    pending: int
+    saved: int
+    final: int
+    pacnew: int
+    pacsave: int
+    rotated: int
+    active_lost: int
+    pending_lost: int
+    saved_lost: int
+
+
+def identity(digests, digest):
+    if not digest or digest == "(null)":
+        return 0
+    return digests.setdefault(digest, len(digests) + 1)
+
+
+def project(change: Change, hold=lambda path: False) -> Projection:
+    steps = {p.name: i for i, p in enumerate(change.add, 1)}
     kept = {p.name for p in change.installed} - change.remove
-    for package in change.add:
-        if package.name in kept:
-            raise ValueError(f"old package still present {package.name}")
-    rows = {}
+    if kept.intersection(steps):
+        raise ValueError("old package still present")
+
+    owners = {}
+    digests = {}
+    entries = []
     for package, role in packages(change):
-        for path, claim in contributions(package, role):
-            rows[path] = rows.get(path, "") + claim
-    return rows
+        owner = owners.setdefault(package.name, len(owners) + 1)
+        step = steps.get(package.name, 0)
+        for entry in package.files:
+            path = entry.removesuffix("/")
+            validate(path)
+            backup = path in package.backup
+            digest = package.backup.get(path, package.hashes.get(path))
+            key = identity(digests, digest)
+            directory = int(entry.endswith("/"))
+            held = int(role != "k" and not directory and hold(path))
+            entries.append(f"+{role} {owner} {step} {int(backup)} {key} {directory} {held}\t{path}")
+
+    names = {index: name for name, index in owners.items()}
+    rows = {}
+    for path, labels in keyed(judge([*entries, "?"])).items():
+        marks = set()
+        for label in labels.split():
+            owner = names.get(int(label[1:].removesuffix("*")))
+            if owner is None or label[0] not in "karKARps":
+                raise ValueError(f"bad claim at {path!r}")
+            marks.add(Mark(label[0], owner, label.endswith("*")))
+        rows[path] = tuple(sorted(marks, key=lambda m: (m.role, m.owner, m.backup)))
+    return Projection(tuple(entries), rows, names, digests)
+
+
+def keyed(lines):
+    records = {}
+    for line in lines:
+        value, tab, path = line.partition("\t")
+        if not tab or path in records:
+            raise ValueError(f"malformed or repeated judge row {line!r}")
+        validate(path)
+        records[path] = value
+    return records
+
+
+def review(plan: Projection, disk: dict[str, Observation]) -> dict[str, str | Outcome]:
+    lines = list(plan.entries)
+    for path, obs in disk.items():
+        validate(path)
+        digest = "?" if obs.digest is None else identity(plan.digests, obs.digest)
+        lines.append(f":{obs.kind} {digest} {int(obs.scope)} {int(obs.skip)}\t{path}")
+    answers = keyed(judge([*lines, "="]))
+    if answers.keys() != plan.rows.keys():
+        raise ValueError("judge paths changed between observation and review")
+
+    outcomes = {}
+    for path, answer in answers.items():
+        if answer.startswith("Files "):
+            values = answer.split()[1:]
+            if len(values) != 14:
+                raise ValueError(f"bad file answer at {path!r}")
+            outcomes[path] = Outcome(*map(int, values))
+        else:
+            outcomes[path] = answer
+    return outcomes
 
 
 def packages(change: Change):
@@ -81,26 +159,6 @@ def packages(change: Change):
             raise ValueError(f"unknown removal {sorted(change.remove - names)}")
 
 
-def contributions(package: Package, role: str):
-    folders = set()
-    for entry in package.files:
-        path = entry.removesuffix("/")
-        validate(path)
-        if entry.endswith("/"):
-            folders.add(path)
-        else:
-            yield path, role
-
-        if role != "r":
-            while "/" in path:
-                path = path.rsplit("/", 1)[0]
-                if path in folders:
-                    break
-                folders.add(path)
-    for path in folders:
-        yield path, role.upper()
-
-
 def validate(path: str) -> None:
     if any(part in ("", ".", "..") for part in path.split("/")) or not path.isprintable():
         raise ValueError(f"path escapes or aliases the root {path!r}")
@@ -110,32 +168,6 @@ def judge(lines: Iterable[str]) -> list[str]:
     request = "".join(line + "\n" for line in lines)
     reply = run([JUDGE], input=request, capture_output=True, text=True, timeout=120, check=True)
     return reply.stdout.splitlines()
-
-
-def conflicts(change: Change, rows: dict[str, str], disk: dict[str, str]) -> list[Conflict]:
-    rejected = {}
-    paths = sorted(rows)
-    for offset in range(0, len(paths), 16384):
-        batch = paths[offset:offset + 16384]
-        answers = judge("@" + disk.get(path, "-") + rows[path] for path in batch)
-        for path, reason in zip(batch, answers, strict=True):
-            if reason != CLEAR:
-                rejected[path] = reason
-    if not rejected:
-        return []
-
-    names = {path: set() for path in rejected}
-    for package, role in packages(change):
-        for path, claim in contributions(package, role):
-            if path not in rejected:
-                continue
-            if rejected[path] == "TwoOwners" and claim not in ("k", "a"):
-                continue
-            names[path].add(package.name)
-        for path in package.backup:
-            if rejected.get(path) == "Configuration":
-                names[path].add(package.name)
-    return [Conflict(path, reason, tuple(sorted(names[path]))) for path, reason in rejected.items()]
 
 
 def transitions(change: Change) -> list[Conflict]:

@@ -53,7 +53,7 @@ class Command(TestCase):
         target.write_text("local")
         archive = make_package(self.incoming, "demo", "1-1", {"usr/bin/tool": "new"})
         self.assertIn(str(archive), pacman(self.base, "-U", "--print", archive))
-        self.assertIn("Unowned  demo  usr/bin/tool", self.check(1))
+        self.assertIn("Unowned  demo  'usr/bin/tool'", self.check(1))
         self.assertIn("exists in filesystem", pacman(self.base, "-U", archive, ok=False))
 
     def test_same_file(self):
@@ -69,13 +69,13 @@ class Command(TestCase):
     def test_implicit_parent(self):
         make_package(self.incoming, "a", "1-1", {"opt/tool": "leaf"})
         make_package(self.incoming, "b", "1-1", {"opt/tool/x": "child"})
-        self.assertIn("FileAndDirectory  a, b  opt/tool", self.check(1))
+        self.assertIn("FileAndDirectory  a, b  'opt/tool'", self.check(1))
 
     def test_transfer(self):
         self.install()
         make_package(self.incoming, "successor", "1-1", {"usr/bin/tool": "new"})
         self.assertIn("TwoOwners  demo, successor", self.check(1))
-        self.assertIn("clear", self.check(0, "--remove", "demo"))
+        self.assertIn("unrecognized arguments", self.check(2, "--remove", "demo"))
 
     def test_unmodified_config(self):
         self.install(files={"etc/tool": "old"}, extra="backup = etc/tool\n")
@@ -86,7 +86,7 @@ class Command(TestCase):
         self.install(files={"etc/tool": "old"}, extra="backup = etc/tool\n")
         (self.root / "etc/tool").write_text("edited")
         archive = make_package(self.incoming, "demo", "2-1", {"etc/tool": "new"}, "backup = etc/tool\n")
-        self.assertIn("Configuration  demo  etc/tool", self.check(1))
+        self.assertIn("kept beside  'etc/tool'  incoming at 'etc/tool.pacnew'", self.check(0))
         pacman(self.base, "-U", archive)
         self.assertEqual((self.root / "etc/tool.pacnew").read_text(), "new")
 
@@ -151,6 +151,7 @@ def repository(base, archive):
         member = tarfile.TarInfo("demo-2-1/desc")
         member.size = len(content)
         stream.addfile(member, BytesIO(content))
+    (base / "cache/test.db").write_bytes((base / "db/sync/test.db").read_bytes())
     with (base / "pacman.conf").open("a") as config:
         config.write(f"\n[test]\nServer = file://{base}/cache\n")
 
