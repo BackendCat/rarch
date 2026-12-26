@@ -15,13 +15,16 @@ fn main() {
     let mut observations = Observations::new();
     for line in std::io::stdin().lines() {
         let line = line.unwrap();
-        if let Some(row) = line.strip_prefix("+") {
-            entries.push(entry(row));
-            continue;
-        }
-        if let Some(row) = line.strip_prefix(":") {
-            let (path, seen) = observation(row);
-            assert!(observations.insert(path, seen).is_none());
+        // Package and observation records carry a tab before the path.
+        // The first character alone can also begin a version.
+        if line.split_once('\t').is_some() {
+            if let Some(row) = line.strip_prefix("+") {
+                entries.push(entry(row));
+            } else {
+                let row = line.strip_prefix(":").unwrap();
+                let (path, seen) = observation(row);
+                assert!(observations.insert(path, seen).is_none());
+            }
             continue;
         }
         if line == "?" {
@@ -43,24 +46,22 @@ fn main() {
             }
             continue;
         }
-        if let Some(row) = line.strip_prefix("@") {
-            ownership(row);
-            continue;
-        }
-        if let Some(pair) = line.strip_prefix("!") {
-            let (identity, rest) = pair.split_once(' ').unwrap();
-            let (next, old) = rest.split_once(' ').unwrap();
-            let same = match identity {
-                "=" => Some(true),
-                "#" => Some(false),
-                "?" => None,
-                _ => panic!("unknown identity"),
-            };
-            let order = compare(&version(next), &version(old));
-            println!("{:?}", classify(order, same));
+        if line.split_once(' ').is_none() {
+            ownership(line.strip_prefix("@").unwrap());
             continue;
         }
         let (left, right) = line.split_once(' ').unwrap();
+        if let Some((next, old)) = right.split_once(' ') {
+            let identity = match left {
+                "!=" => Some(true),
+                "!#" => Some(false),
+                "!?" => None,
+                _ => panic!("unknown identity"),
+            };
+            let order = compare(&version(next), &version(old));
+            println!("{:?}", classify(order, identity));
+            continue;
+        }
         let order = compare(&version(left), &version(right));
         println!("{}", match order { Less => -1, Equal => 0, Greater => 1 });
     }
