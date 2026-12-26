@@ -6,10 +6,13 @@ and log may already have changed. Nothing here makes a backup.
 
 ## Switch it on or off
 
-For pacman 7.1 on Arch Linux, with the usual root, hook directory and
-`/proc`. You need Python, libarchive (`bsdtar`) and diffutils (`cmp`).
-Use a verified release in a directory you trust. Do this between
-transactions. From the unpacked directory, enable with one command.
+Use pacman 7.1 on Arch Linux with the usual root, hook directory and
+`/proc`. You need Python and libarchive (`bsdtar`). The hook also runs on
+removals and unattended transactions. If these must run without review,
+use the [manual preview](../README.md) instead.
+
+Use a verified release in a directory you trust. Between transactions,
+run this from the unpacked directory.
 
 ```sh
 sudo ./install-hook enable
@@ -22,7 +25,7 @@ answer is incomplete. For example, a local change to a service can give
 
 ```text
 lost    /usr/lib/systemd/system/nginx.service  nginx 1.30.9-1 replaces it
-rarch: Type yes to proceed with this transaction anyway [no]
+rarch: Press Enter to stop. Type yes to accept the risk this time [no]
 ```
 
 **Press Enter to stop.** Save the files you need, then try the upgrade
@@ -31,17 +34,42 @@ screen. Pacman's earlier confirmation does not answer this question.
 There is no permission file or second run. A background job, a run
 without a controlling terminal or `--noconfirm` cannot give this consent.
 
-To switch it off, from the same directory run
+From the same directory, choose one of these commands.
 
 ```sh
-sudo ./install-hook disable
+sudo ./install-hook disable  # Switch it off. Keep the private copy.
+sudo ./install-hook remove   # Remove the hook and private copy.
 ```
 
-This removes `/etc/pacman.d/hooks/00-rarch.hook`. The private copy of
-rarch in `/usr/local/lib/rarch` stays inactive. Run enable from a new
-release to update it. If the checker is missing, crashes or gives no
-valid reply, the transaction fails. There is no reliable report to
-approve. Restore it or disable the hook before retrying.
+Run `enable` again to restore missing files or update from a new release.
+The installer leaves changed or extra files for you to inspect. Removal
+also takes away empty directories the installer created. It cannot undo
+directory timestamps, pacman's lists, cache, log or an upgrade.
+
+## If pacman cannot proceed
+
+**Even without Python or the release directory**, once pacman has stopped,
+this one command switches off the check for all future transactions.
+Run it on the affected system, inside the chroot if using one.
+
+```sh
+sudo rm -- /etc/pacman.d/hooks/00-rarch.hook
+```
+
+The private copy in `/usr/local/lib/rarch` stays inactive. Save edits
+before retrying without protection. Complete a full `sudo pacman -Syu`
+after a refresh. Do not install individual packages against newer lists.
+
+| What happened | What to expect and how to proceed |
+|---|---|
+| Broken checker or missing Python | Pacman reports a failed hook. A missing program, crash or invalid reply gives no approval prompt. Restore it with `enable` or switch off as above. |
+| Python in this upgrade | The current interpreter does the check before pacman replaces it. If the next run cannot start Python, switch off as above and repair Python. |
+| Full disk | A failed check can say `database or disk is full`. Free space before retrying. Removing the hook cannot make room for an upgrade. |
+| No terminal, a service or `--noconfirm` | A clean check can pass. A warning stops the transaction. Run `sudo pacman -Syu` in a terminal to review it. |
+| Graphical updater | A different caller fails the check. Some updaters show only a hook failure. Use terminal pacman for the upgrade. |
+| AUR helper | A local `-U` gives an incomplete answer. Preview the archives with `rarch --strict FOLDER` and review scripts before retrying in a terminal or switching off. |
+| Chroot | Missing `/proc` or a different root can prevent identification. Use a normal Arch chroot with proc and terminal devices, or switch off inside it. |
+| Terminal closed at the question | No approval. Check that pacman has exited before retrying. Never clear a database lock while a package manager is running. |
 
 ## When it stops
 
@@ -52,6 +80,10 @@ approve. Restore it or disable the hook before retrying.
 * An unknown outcome, a conflict, missing evidence or an install or
   removal script makes the answer incomplete. A private file can be
   different even if its size and date match.
+* When only a script needs review, the message names its package and
+  version. Stop and read it with the command or path shown. Look for
+  changes to your files, including files outside the package. An empty
+  list of losses only covers the package files. If in doubt, stop.
 * The hook covers **all** package transactions that run it. Unsupported
   commands need review too. This matters for AUR helpers and unattended
   upgrades. Use the ordinary preview if that would stop other work.
@@ -70,7 +102,10 @@ selection from the same local lists, **without refreshing them**.
 For example, for `-Syu` it uses `-Su --print-format`. The hook checks the
 names against standard input and keeps the printed order. It compares
 each selected version with its own installed version using `vercmp`.
-A changed lock or installed package list invalidates the answer.
+The checker compares the lock, package lists, selected archives and
+configuration before and after reading. It also checks whether lists or
+configuration changed after pacman locked the database. This relies on
+filesystem timestamps. Changes in the same clock tick can escape it.
 The separate preview still refuses the lock.
 
 | Case | Result |
@@ -121,7 +156,8 @@ cannot protect an upgrade.
 In a [replay](../tests/hook_series.py) of **15 upgrades** of 36 Arch core
 packages, with no local edits, 13 passed quietly. Two stopped for install
 scripts (`sudo` and `syslinux`). These were small transactions of 2 to 11
-packages. A larger system can take longer or stop more often. The hook
+packages. On a larger upgrade without edits, 12 install scripts and
+two unreadable CUPS directories needed review. The hook
 reads the selected archives and file contents even when dates match.
 For a history of `/etc`, [etckeeper](https://etckeeper.branchable.com)
 can save a copy before an upgrade.

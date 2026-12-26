@@ -37,8 +37,8 @@ python3 tests/planted.py  # plants faults that the proofs or the tests have to f
 `tests/hook.py` runs without privileges. For an actual transaction use
 **only a new disposable Arch chroot inside an isolated test container**.
 The test overwrites the configuration and installs and removes packages.
-Use a bare runtime with pacman 7.1, Python, bash, libarchive, coreutils and
-diffutils. Start with an empty local package database, a writable `/tmp`,
+Use a bare runtime with pacman 7.1, Python, bash, libarchive and coreutils.
+Start with an empty local package database, a writable `/tmp`,
 `/dev/null`, `/dev/tty` and proc. Copy the checkout with the built judge
 into `/src` there. Place an empty `/.rarch-disposable` marker inside it.
 Run as root in the outer test container. Use an absolute path for ROOT.

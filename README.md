@@ -10,7 +10,7 @@ For scripts, [`rarch --strict`](#stopping-an-upgrade) also returns 2 when a warn
 An optional [pacman hook](docs/hook.md) can stop the current upgrade before
 files are replaced. It needs review for install scripts, local `-U` packages
 and other incomplete answers. The manual preview remains the first choice
-for general use. The hook has been tried on small upgrades only.
+for general use. The hook can also stop unattended upgrades.
 
 [![proved build](https://github.com/BackendCat/rarch/actions/workflows/proved.yml/badge.svg)](https://github.com/BackendCat/rarch/actions/workflows/proved.yml)
 [![platform: x86-64 Arch Linux](https://img.shields.io/badge/platform-x86--64%20Arch%20Linux-e9a93c)](#limits)
@@ -57,8 +57,9 @@ Then use `sudo pacman -Syu` as usual. If rarch finds an edit at risk or
 cannot give a complete answer, press Enter to stop. Type `yes` at its
 prompt to accept the risk **for that transaction only**. Without a valid
 reply from the checker, pacman stops. Run `sudo ./install-hook disable`
-to switch it off. Read [which transactions it can check](docs/hook.md)
-before enabling it on a machine with unattended upgrades.
+to switch it off or `sudo ./install-hook remove` to uninstall it.
+[Recovery without Python](docs/hook.md#if-pacman-cannot-proceed) also
+works if you no longer have the release directory.
 
 ## Reading the answer
 
