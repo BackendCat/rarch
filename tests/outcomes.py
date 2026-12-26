@@ -57,7 +57,7 @@ class Row:
         return (active, pending, saved, first, second)
 
 
-def rows(mode):
+def rows(mode, refusals=False):
     old = "" if mode == "fresh" else "o"
     defaults = [""] if mode in ("drop", "remove") else (["n", "o"] if old else ["n"])
     flags = (False, True)
@@ -65,11 +65,14 @@ def rows(mode):
         for before, after, upgrade, exclude in product(
                 flags if old else [False], flags if new else [False], flags, flags):
             for disk in dict.fromkeys(["", old, new, "x"]):
-                if not old and disk and not after:
+                if (not old and bool(disk) and not after) != refusals:
                     # A single unowned plain file aborts the whole batch.
                     continue
-                for pending, saved in product(("", "p", "n"), ("", "v")):
-                    yield Row(mode, before, after, upgrade, exclude, old, new, disk, pending, saved)
+                # Each slot can match any previous value, be absent or
+                # introduce a new value. This enumerates equality classes.
+                for pending in dict.fromkeys(["", old, new, disk, "p"]):
+                    for saved in dict.fromkeys(["", old, new, disk, pending, "v"]):
+                        yield Row(mode, before, after, upgrade, exclude, old, new, disk, pending, saved)
 
 
 def transaction(base, mode, cases):

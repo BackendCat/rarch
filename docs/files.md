@@ -74,7 +74,9 @@ missing observation differently from an observed absence.
 Run `PYTHONPATH=cli fakeroot python3 tests/outcomes.py` in disposable
 storage. The test crosses both flags, four policies, equal and distinct
 defaults, missing, old, new and edited bytes, pending and saved files,
-and both handoff orders. Each transaction has many independent names.
+and both handoff orders. For P and S it tries absence, each equal
+value from earlier columns, and a distinct value. The 8,076 rows use
+representatives of equality classes of contents. Each transaction has many independent names.
 A failed comparison reports its inputs, expected bytes and actual bytes.
 Conflicts need isolated transactions because they can abort the batch.
 
@@ -98,7 +100,7 @@ conflict can separately stop review. An omitted observation at a touched
 key gets Unobserved. Its family cannot be certified.
 
 Run `PYTHONPATH=cli fakeroot python3 tests/objects.py` for the five
-object examples and 48 isolated unowned plain refusals. See
+object examples and 108 isolated unowned plain refusals. See
 `tests/upgrade.py` for ownership of a side path, ordered patterns,
 removals, stale repositories, partial results and directory transfers.
 The tables assume ordinary writable directories, no other transaction,

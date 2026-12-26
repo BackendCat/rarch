@@ -1,8 +1,8 @@
 """Isolate refusals. One conflicting file can stop an entire transaction."""
-from itertools import product
 from unittest import main
 
 from command import Fixture
+from outcomes import rows
 from root import make_package, pacman
 
 
@@ -64,10 +64,10 @@ class Objects(Fixture):
         self.assertEqual(self.pending.read_text(), "new")
 
     def test_unowned_plain(self):
-        archive = make_package(self.incoming, "demo", "1-1", {"etc/x": "new"})
+        archive = make_package(self.incoming, "demo", "1-1", {"etc/x": "n"})
         original = self.config.read_text()
-        for upgrade, exclude, active, pending, saved in product(
-                (False, True), (False, True), ("edit", "new"), ("", "review", "new"), ("", "prior")):
+        for case in rows("fresh", refusals=True):
+            active, pending, saved = case.disk, case.pending, case.saved
             self.x.write_text(active)
             backup = self.root / "etc/x.pacsave"
             for path, value in ((self.pending, pending), (backup, saved)):
@@ -75,7 +75,8 @@ class Objects(Fixture):
                     path.write_text(value)
                 else:
                     path.unlink(missing_ok=True)
-            self.config.write_text(original + upgrade * "NoUpgrade = etc/x\n" + exclude * "NoExtract = etc/x\n")
+            self.config.write_text(original + case.upgrade * "NoUpgrade = etc/x\n"
+                                   + case.exclude * "NoExtract = etc/x\n")
             self.assertIn("Unowned", self.check(1))
             self.assertIn("exists in filesystem", pacman(self.base, "-U", archive, ok=False))
             self.assertEqual(self.x.read_text(), active)
