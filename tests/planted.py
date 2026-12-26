@@ -28,6 +28,13 @@ PROOFS = [
 
 # The same for the parts in Python, and the test that has to notice.
 TESTS = [
+    ("NO_COLOR also hides progress", "rarchlib/progress.py", '"NO_COLOR" not in os.environ', "True", "progress.Terminal.test_quiet"),
+    ("another cache can save the download", "rarchlib/heads.py", "for cache in caches:", "for cache in caches[:1]:",
+     "heads.Fetch.test_second_cache_before_network"),
+    ("a kept owner of a side name counts", "rarchlib/batches.py", "where base=?1)", "where 0)",
+     "batches.Owners.test_competing_claims_and_side_names"),
+    ("a file can pass to another package", "rarchlib/batches.py", "list(new.values())", "list(reversed(new.values()))",
+     "batches.Table.test_all_combinations"),
     ("an edit of the same size in /usr", "rarchlib/disk.py", "(info.st_size, int(info.st_mtime)) == (old.size, old.time)",
      "info.st_size == old.size", "upgrade.Edits.test_outside_etc"),
     ("the content of a real package, SHA-256", "rarchlib/records.py", 'words.get("sha256digest")', "None", "upgrade.Edits.test_backup"),
