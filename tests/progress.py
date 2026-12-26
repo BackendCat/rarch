@@ -4,6 +4,7 @@ from unittest import main
 from unittest.mock import patch
 import os
 import pty
+import select
 import signal
 import socket
 import subprocess
@@ -27,9 +28,16 @@ class Terminal(System):
         self.command = [RARCH, "--config", self.config, self.base / "repo"]
         self.new()
 
+    def output(self):
+        # A pseudo-terminal can return the first write on its own.
+        data = bytearray()
+        while select.select([self.master], [], [], 0.05)[0]:
+            data.extend(os.read(self.master, 8192))
+        return bytes(data)
+
     def test_line_goes_before_answer(self):
         reply = subprocess.run(self.command, stderr=self.slave, stdout=self.slave, timeout=10, env=self.env)
-        text = os.read(self.master, 8192).decode()
+        text = self.output().decode()
         self.assertEqual(reply.returncode, 0, text)
         line, _, answer = text.rpartition(CLEAR)
         self.assertIn("Reading archives  1/1  0 B", line)
@@ -40,7 +48,7 @@ class Terminal(System):
         for setting in ({"NO_COLOR": ""}, {"TERM": "dumb"}, {}):
             terminal = self.slave if setting else subprocess.PIPE
             reply = subprocess.run(self.command, stderr=terminal, stdout=subprocess.PIPE, timeout=10, env=self.env | setting)
-            err = os.read(self.master, 8192) if setting else reply.stderr
+            err = self.output() if setting else reply.stderr
             self.assertEqual(reply.returncode, 0, err)
             self.assertNotIn(b"\033", err)
             self.assertNotIn(b"Reading", err)
@@ -56,10 +64,10 @@ class Terminal(System):
                 tick()
                 clock.return_value = 17
                 tick()
-                self.assertNotIn(b"waiting", os.read(self.master, 4096))
+                self.assertNotIn(b"waiting", self.output())
                 clock.return_value = 18
                 tick()
-                line = os.read(self.master, 4096)
+                line = self.output()
                 self.assertIn(b"waiting for example.org", line)
                 self.assertNotIn(b"pass", line)
 
@@ -70,7 +78,7 @@ class Terminal(System):
                 tick = Progress(stream).watch("Getting", urls, lambda: {1: 7, 2: 10}, {1: 10, 2: 10, 3: 10})
                 clock.return_value = 11
                 tick()
-                line = os.read(self.master, 4096).split(CLEAR.encode())[-1]
+                line = self.output().split(CLEAR.encode())[-1]
                 self.assertIn(b"waiting for slow.test", line)
                 self.assertNotIn(b"finished.test", line)
                 self.assertIn(b"1/3  17 B", line)
@@ -82,7 +90,7 @@ class Terminal(System):
             target = Target("sample", "one", "1-1", "archive", 50, "any")
             with patch.dict(os.environ, self.env, clear=True), os.fdopen(os.dup(self.slave), "w") as stream:
                 self.assertEqual(heads.silent({url: target}, Progress(stream), self.base), {url})
-            self.assertIn(b"waiting for 127.0.0.1", os.read(self.master, 8192))
+            self.assertIn(b"waiting for 127.0.0.1", self.output())
 
     def test_interrupt_reader(self):
         scratch = self.base / "scratch"
@@ -100,7 +108,7 @@ class Terminal(System):
             process.communicate(timeout=5)
             self.assertEqual(process.returncode, 2)
         self.assertEqual(list(scratch.iterdir()), [])
-        self.assertTrue(os.read(self.master, 8192).endswith(CLEAR.encode()))
+        self.assertTrue(self.output().endswith(CLEAR.encode()))
         children = ready.read_text().split()
         self.assertEqual(len(children), 2)
         for pid in children:
