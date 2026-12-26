@@ -80,8 +80,8 @@ Check every copy folder. Files behind one lost link go in `-behind-1`, behind tw
 
 ### Why no .pacnew?
 
-A file in `/etc` can be outside the incoming package's backup list. When
-pacman replaces your edit outright, rarch explains that on standard error.
+Standard error explains `lost` replacements outside the new backup list.
+A surviving copy can give `off` instead.
 Keep a copy before upgrading. For a systemd unit, use an override where possible.
 
 Check the file rules in `pacman.conf` too. With `NoUpgrade`, an existing
