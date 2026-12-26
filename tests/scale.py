@@ -73,14 +73,22 @@ def generate(base, size):
     (base / "size").write_text(size)
 
 
-def resident(pid):
+def usage(pid):
+    """RSS and CPU ticks of this process and its children, including time in children already reaped."""
     proc = Path("/proc", str(pid))
     try:
         own = int((proc / "statm").read_text().split()[1]) * os.sysconf("SC_PAGE_SIZE")
         children = (proc / "task" / str(pid) / "children").read_text().split()
-        return own, sum(sum(resident(child)) for child in children)
+        fields = (proc / "stat").read_text().rpartition(")")[2].split()
+        ticks = sum(map(int, fields[11:15]))  # utime, stime, cutime, cstime
+        other = 0
+        for child in children:
+            resident, below, spent = usage(child)
+            other += resident + below
+            ticks += spent
+        return own, other, ticks
     except (FileNotFoundError, ProcessLookupError):
-        return 0, 0
+        return 0, 0, 0
 
 
 def measure(base):
@@ -89,6 +97,9 @@ def measure(base):
     env = dict(os.environ, TERM="xterm")
     env.pop("NO_COLOR", None)
     elapsed = defaultdict(float)
+    cpu = defaultdict(float)
+    previous_ticks = 0
+    hz = os.sysconf("SC_CLK_TCK")
     peaks = defaultdict(lambda: [0, 0, 0])
     phase = "starting"
     start = previous = time.monotonic()
@@ -103,7 +114,9 @@ def measure(base):
                     phase = steps[-1]
             except BlockingIOError:
                 pass
-            own, children = resident(process.pid)
+            own, children, ticks = usage(process.pid)
+            cpu[phase] += max(0, ticks - previous_ticks) / hz
+            previous_ticks = max(previous_ticks, ticks)
             peaks[phase] = list(map(max, peaks[phase], [own, children, own + children]))
             now = time.monotonic()
             elapsed[phase] += now - previous
@@ -116,9 +129,9 @@ def measure(base):
     end = os.times()
     print(f"wall {time.monotonic() - start:.2f}s, user {end.children_user - before.children_user:.2f}s, "
           f"system {end.children_system - before.children_system:.2f}s")
-    print("Step                         wall s   parent MB  child MB  together MB")
+    print("Step                         wall s   CPU s   parent MB  child MB  together MB")
     for name, peak in peaks.items():
-        print(f"{name:28} {elapsed[name]:6.2f}", *(f"{n / 1e6:10.1f}" for n in peak))
+        print(f"{name:28} {elapsed[name]:6.2f} {cpu[name]:7.2f}", *(f"{n / 1e6:10.1f}" for n in peak))
     print(answer)
     assert process.returncode == 1 and "2 lost" in answer and answer.count("\nlost ") == 2
     os.close(master)
