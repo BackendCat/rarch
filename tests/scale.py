@@ -53,16 +53,19 @@ def generate(base, size):
             (root / files[-1]).unlink()
             (root / files[-1]).write_bytes(b"edited")
 
+        info = f"pkgname = {name}\npkgver = 2-1\narch = any\n".encode()
+
         def tree(new):
             text = f"#mtree\n/set type=file time={TIME}.0\n./usr type=dir\n./usr/share type=dir\n"
             text += f"./usr/share/{name} type=dir\n./{directory} type=dir\n"
+            if new:
+                text += f"./.PKGINFO size={len(info)} sha256digest={hashlib.sha256(info).hexdigest()}\n"
             return gzip.compress((text + "".join(
                 f"./{path} size=4 sha256digest={hashlib.sha256(path.encode() if new else b'same').hexdigest()}\n"
                 for path in files)).encode(), compresslevel=1, mtime=0)
 
         (folder / "mtree").write_bytes(tree(False))
         with tarfile.open(base / "repo" / f"{name}-2-1-any.pkg.tar", "w") as archive:
-            info = f"pkgname = {name}\npkgver = 2-1\narch = any\n".encode()
             for member, raw in ((".MTREE", tree(True)), (".PKGINFO", info)):
                 header = tarfile.TarInfo(member)
                 header.size = len(raw)
