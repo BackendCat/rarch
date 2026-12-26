@@ -16,6 +16,7 @@ class Package:
     backup: dict[str, str] = field(default_factory=dict)
     digest: str | None = None
     replaces: tuple[str, ...] = ()
+    hashes: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

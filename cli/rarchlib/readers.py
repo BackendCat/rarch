@@ -1,6 +1,7 @@
 """Read the fields that identify package bytes, ownership and backups."""
 from dataclasses import dataclass
 from pathlib import Path
+import gzip
 import re
 
 from .archive import listing, regular
@@ -75,6 +76,38 @@ def local(db: Path) -> tuple[Package, ...]:
     return tuple(packages.values())
 
 
+def defaults(db: Path, package: Package) -> dict[str, str]:
+    """Use recorded mtree digests only for ordinary files of retiring owners."""
+    path = db / "local" / f"{package.name}-{package.version}" / "mtree"
+    if not path.exists():
+        return {}
+    with regular(path) as stream:
+        with gzip.GzipFile(fileobj=stream) as compressed:
+            raw = compressed.read((64 << 20) + 1)
+    if len(raw) > 64 << 20:
+        raise ValueError(f"oversize mtree for {package.name}")
+
+    hashes = {}
+    for line in decode(raw).split("\n"):
+        if not line.startswith("./"):
+            continue
+        name, *attributes = line[2:].split()
+        digests = [value[10:] for value in attributes if value.startswith("md5digest=")]
+        if not digests:
+            continue
+        if len(digests) != 1 or not re.fullmatch("[0-9a-f]{32}", digests[0]):
+            raise ValueError(f"bad mtree digest for {name!r}")
+        if re.search(r"\\(?![0-3][0-7]{2})", name):
+            continue
+        decoded = re.sub(rb"\\([0-3][0-7]{2})", lambda m: bytes([int(m[1], 8)]), name.encode())
+        key = decode(decoded)
+        validate(key)
+        if key in hashes:
+            raise ValueError(f"duplicate mtree path {key!r}")
+        hashes[key] = digests[0]
+    return hashes
+
+
 def sync(path: Path) -> dict[str, Record]:
     files, metadata, _, _ = listing(path, database=True)
     records = {}
@@ -102,7 +135,8 @@ def sync(path: Path) -> dict[str, Record]:
 
 
 def package(path: Path, expected: Record | None = None) -> Package:
-    members, metadata, digest, size = listing(path)
+    hashes = {}
+    members, metadata, digest, size = listing(path, hashes=hashes)
     if ".PKGINFO" not in metadata:
         raise ValueError(f"{path} has no .PKGINFO")
     info = {}
@@ -126,12 +160,13 @@ def package(path: Path, expected: Record | None = None) -> Package:
         raise ValueError(f"duplicate backup in {name}")
     for backup in info.get("backup", ()):
         validate(backup)
-        if backup not in files:
+        if backup not in files or backup not in hashes:
             raise ValueError(f"missing backup file {backup!r}")
     replaces = tuple(info.get("replaces", ()))
     if expected and sorted(replaces) != sorted(expected.replaces):
         raise ValueError(f"replacement list differs from sync record for {name}")
-    return Package(name, version, files, digest=digest, replaces=replaces)
+    backup = {name: hashes[name] for name in info.get("backup", ())}
+    return Package(name, version, files, backup, digest, replaces, hashes)
 
 
 def sections(raw, allowed):

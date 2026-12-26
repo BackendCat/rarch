@@ -3,6 +3,8 @@ from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
 from unittest import TestCase, main
+import gzip
+import hashlib
 import tarfile
 
 from rarchlib import readers
@@ -43,6 +45,21 @@ class Readers(TestCase):
         output = path.with_suffix(".tar.zst")
         run(["zstd", "-q", path, "-o", output], timeout=10, check=True)
         self.assertEqual(readers.package(output).files, ("usr/tool",))
+
+    def test_backup_and_regular_digests(self):
+        archive = make_package(self.base, "demo", "1-1", {"etc/a": "A", "etc/b": "B"}, "backup = etc/b\n")
+        package = readers.package(archive)
+        a, b = (hashlib.md5(body).hexdigest() for body in (b"A", b"B"))
+        self.assertEqual(package.backup, {"etc/b": b})
+        self.assertEqual(package.hashes, {"etc/a": a, "etc/b": b})
+
+    def test_recorded_default(self):
+        digest = hashlib.md5(b"vendor").hexdigest()
+        raw = f"#mtree\n./etc/a\\040b type=file md5digest={digest}\n"
+        (self.record / "mtree").write_bytes(gzip.compress(raw.encode()))
+        db = self.base / "db"
+        package, = readers.local(db)
+        self.assertEqual(readers.defaults(db, package), {"etc/a b": digest})
 
     def test_pkginfo(self):
         for key in ("pkgver", "unknown"):

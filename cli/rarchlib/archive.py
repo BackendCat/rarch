@@ -53,16 +53,16 @@ def decompress(stream):
                 process.kill()
 
 
-def listing(path: Path, database=False):
+def listing(path: Path, database=False, hashes=None):
     with regular(path) as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
         stream.seek(0)
         with decompress(stream) as source:
-            files, metadata = members(source, database)
+            files, metadata = members(source, database, hashes)
         return files, metadata, digest, os.fstat(stream.fileno()).st_size
 
 
-def members(source, database):
+def members(source, database, hashes):
     files = {}
     metadata = {}
     total = 0
@@ -99,8 +99,10 @@ def members(source, database):
             raise ValueError(f"ambiguous trailing slash on {member.name!r}")
         name = member.name
         validate(name)
-        if len(files) >= MAX_MEMBERS or name in files:
-            raise ValueError(f"duplicate or excessive member {name!r}")
+        if len(files) >= MAX_MEMBERS:
+            raise ValueError(f"more than {MAX_MEMBERS} tar members including metadata")
+        if name in files:
+            raise ValueError(f"duplicate member {name!r}")
         if member.issym():
             validate_link(name, member.linkname)
         files[name] = member.isdir()
@@ -122,9 +124,15 @@ def members(source, database):
         if keep:
             metadata[name] = read_exact(source, member.size)
         else:
+            digest = hashlib.md5() if hashes is not None and member.isfile() else None
             remaining = member.size
             while remaining:
-                remaining -= len(read_exact(source, min(remaining, 65536)))
+                chunk = read_exact(source, min(remaining, 65536))
+                if digest is not None:
+                    digest.update(chunk)
+                remaining -= len(chunk)
+            if digest is not None:
+                hashes[name] = digest.hexdigest()
         if any(read_exact(source, padding)):
             raise ValueError(f"nonzero tar padding at {name!r}")
 
