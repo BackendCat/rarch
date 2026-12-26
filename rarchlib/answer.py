@@ -92,7 +92,8 @@ def tell(root, change, report, disk, troubles, notes, everything, received, seco
         edits = "edit" if report.unlisted == 1 else "edits"
         print(f"No new .pacnew for {report.unlisted} lost {edits} outside the incoming backup list.", file=sys.stderr)
     if report.pending_loss:
-        print("Check a lost .pacnew before upgrading. It could hold an older default or an unfinished merge.",
+        print("Check a lost .pacnew before upgrading. Its contents differ from known defaults. "
+              "It could hold an older default or an unfinished merge.",
               file=sys.stderr)
     if report.pending:
         edits = "edit" if report.pending == 1 else "edits"

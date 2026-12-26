@@ -218,6 +218,23 @@ class Beside(System):
         self.upgrade(1, [("lost", "etc/x.pacnew"), ("merge", "etc/x")], {"x": "edit", "x" + NEW: "old"})
         self.assertIn("older default", self.errors)
 
+    def test_untouched_default_outlives_two_packages(self):
+        self.install(extra=B)
+        self.put("etc/x", "edit")
+        pacman(self.base, "-U", self.new(extra=B, files={"etc/x": "vendor two"}))
+        side = self.root / "etc/x.pacnew"
+        original = self.config.read_text()
+        self.config.write_text(original + "NoExtract = etc/x\n")
+        for v in (3, 4):
+            pacman(self.base, "-U", self.new(extra=B, version=f"{v}-1", files={"etc/x": f"vendor {v}"}))
+            self.assertEqual(side.read_text(), "vendor two")
+        self.config.write_text(original)
+        self.publish(self.new(extra=B, version="5-1"))
+        rows = self.upgrade(1, [("lost", "etc/x.pacnew"), ("merge", "etc/x")], {"x": "edit", "x.pacnew": "new"})
+        self.assertTrue(rows[0][2].endswith("one 5-1 replaces it, with your changes in it"))
+        self.assertIn("differ from known defaults", self.errors)
+        self.assertIn("older default", self.errors)
+
     def test_pacnew_that_nobody_touched_is_quiet(self):
         """Year after year: an edit, a .pacnew that is never read, and the next one."""
         self.install(extra=B)

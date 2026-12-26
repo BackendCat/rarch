@@ -33,7 +33,7 @@ Python: tested, not proved.
 | Progress appears only on a terminal on standard error, disappears before the answer and respects NO_COLOR and TERM=dumb | tests | `progress.py` |
 | Nothing edited, nothing said. Install scripts and hooks of common packages aren't taken for edits | tests, on a system of 280 packages | `live.sh` |
 | Usual edits of listed files (sshd_config, sudoers, pacman.conf, locale.gen, fstab) give status 0 | tests | `real.py` |
-| A `.pacnew` that nobody changed is never `lost` | tests over five upgrades | `upgrade.py: test_pacnew_that_nobody_touched_is_quiet` |
+| A pending default from the installed version is never `lost` | tests over five upgrades | `upgrade.py: test_pacnew_that_nobody_touched_is_quiet` |
 
 **Not be told that all is well when it isn't known**
 
@@ -63,6 +63,11 @@ Python: tested, not proved.
 | The copy that the last line proposes has the files, also with spaces and links | tests | `upgrade.py: test_the_copy_that_it_proposes`, `test_copy_through_folder_link` |
 | A second copy on the same day leaves the first as it is | tests | `upgrade.py: test_second_copy_on_the_same_day` |
 | The order in which pacman installs is the one that it prints | tests, 32 packages | `real.py` |
+
+An older pending file can survive several upgrades with `NoExtract`.
+Its contents can then differ from every known default. Treat it as
+potentially edited. Losing those bytes still gives `lost`, even when
+pacman alone wrote them. See `upgrade.py: test_untouched_default_outlives_two_packages`.
 
 ## What we rely on
 

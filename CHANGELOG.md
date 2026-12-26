@@ -5,8 +5,9 @@
 - See why an edit would be replaced without a new `.pacnew`. A short note
   also distinguishes an existing matching default from a new merge and
   explains why to check a pending file before losing it.
-- These notes go to standard error. The file decisions, standard output
-  and exit statuses stay the same.
+- These notes go to standard error. Verdict lines and exit statuses
+  stay the same. Only the copy command for overlapping paths changes
+  on standard output.
 
 ## 0.1.1 - 2026-12-26
 

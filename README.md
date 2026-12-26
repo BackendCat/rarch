@@ -63,7 +63,9 @@ Keep a copy before upgrading. For a systemd unit, use an override where possible
 A pending `.pacnew` may already match the incoming default. In that case
 rarch can say `stays` for the active edit and still mention the pending
 file. A `lost` side file could be an older default or a merge you started.
-Check it first. Age alone tells nothing about its contents.
+For a side file, "with your changes in it" means its contents differ from
+the known defaults. Even a file written by pacman can meet that test if
+`NoExtract` kept it through later upgrades. Check it before proceeding.
 
 After upgrading, compare the new default with your active settings. Bring
 over only the changes you need. [pacdiff](https://man.archlinux.org/man/pacdiff.8.en)
