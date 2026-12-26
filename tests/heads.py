@@ -147,6 +147,15 @@ class Fetch(System):
         self.rarch(2, folder)
         self.assertIn("not checked: one.pkg.tar.sig:", self.errors)
 
+    def test_all_unreadable_packages_are_named(self):
+        folder = self.base / "repo"
+        names = [f"bad{i}.pkg.tar" for i in range(12)]
+        for name in names:
+            (folder / name).touch()
+        self.rarch(2, folder)
+        for name in names:
+            self.assertIn(f"not checked: {name}:", self.errors)
+
     def test_single_pass_and_reverse_order(self):
         archive = self.new()
         with patch.object(heads, "Popen", wraps=heads.Popen) as started:

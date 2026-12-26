@@ -122,10 +122,8 @@ def tell(root, change, report, disk, troubles, notes, everything, received, seco
               "Use --strict to check their contents.", file=sys.stderr)
     for note in notes:
         print(f"pacman: {escaped(note)}", file=sys.stderr)
-    for trouble in troubles[:SHOWN]:
+    for trouble in troubles:
         print(f"not checked: {escaped(trouble)}", file=sys.stderr)
-    if len(troubles) > SHOWN:
-        print(f"not checked: and {len(troubles) - SHOWN} more packages", file=sys.stderr)
     print(f"{seconds:.0f} s, {received / 1e6:.1f} MB of lists fetched to a temporary folder, which is deleted.", file=sys.stderr)
     if troubles or lines["unknown"] or (strict and (hidden or scripts or notes or disk.unreadable)):
         return 2
