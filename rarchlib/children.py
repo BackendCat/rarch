@@ -2,12 +2,14 @@
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import ctypes
 import os
 import signal
 import subprocess
 import sys
 
 ENV = dict(os.environ, LC_ALL="C.UTF-8")
+PR_SET_CHILD_SUBREAPER = 36
 SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
 
@@ -20,26 +22,29 @@ def leave(*_):
 @contextmanager
 def temporary_folder():
     """Deleted at the end, also after ^C, a kill or a closed terminal. Not after kill -9 or a power cut."""
+    # A process whose parent has ended comes to us, not to init. fakeroot starts one like that.
+    ctypes.CDLL(None).prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0)
     signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
     for number in SIGNALS:
         signal.signal(number, leave)
     with TemporaryDirectory(prefix="rarch-") as folder:
-        signal.pthread_sigmask(signal.SIG_UNBLOCK, SIGNALS)
-        yield Path(folder)
+        try:
+            signal.pthread_sigmask(signal.SIG_UNBLOCK, SIGNALS)
+            yield Path(folder)
+        finally:
+            stop_all()
+
+
+def stop_all():
+    """End all that we started, and what they started, so that nobody writes while the folder goes."""
+    while children := [int(n) for path in Path("/proc/self/task").glob("*/children") for n in path.read_text().split()]:
+        for child in children:
+            try:
+                os.kill(child, signal.SIGKILL)
+                os.waitpid(child, 0)
+            except (ProcessLookupError, ChildProcessError):
+                pass
 
 
 def run(*command, answers="", timeout=600):
-    # A group of its own: fakeroot is a script, and its pacman has to stop too.
-    process = subprocess.Popen(command, text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                               env=ENV, process_group=0)
-    try:
-        out, errors = process.communicate(answers, timeout)
-    except BaseException:
-        os.killpg(process.pid, signal.SIGTERM)
-        try:
-            process.communicate(timeout=5)
-        except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGKILL)
-            process.communicate()
-        raise
-    return subprocess.CompletedProcess(command, process.returncode, out, errors)
+    return subprocess.run(command, input=answers, text=True, capture_output=True, env=ENV, timeout=timeout)
