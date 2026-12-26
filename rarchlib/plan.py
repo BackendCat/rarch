@@ -94,6 +94,9 @@ class Change:
         package = self.old.get(self.leaving.get(path))
         return (package.defaults.get(path), package.backup.get(path)) if package else (None, None)
 
+    def incoming_default(self, path):
+        return self.new[self.coming[path]].defaults.get(path) if path in self.coming else None
+
     def backup(self, path):
         return any(path in packages[owners[path]].backup
                    for owners, packages in ((self.leaving, self.old), (self.coming, self.new)) if path in owners)

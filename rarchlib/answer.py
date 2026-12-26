@@ -56,6 +56,9 @@ def tell(root, change, answers, disk, troubles, notes, everything, received, sec
         files = " ".join(shlex.quote(base + path) for path, _ in sorted(lines["lost"]))
         print(f"Keep a copy first: mkdir -p {folder} && cp -a --parents -t {folder} {files}")
 
+    scripts = sum(p.script for p in change.new.values())
+    if scripts:
+        print(f"{scripts} of them run a script of their own, and rarch can't foresee what it changes.", file=sys.stderr)
     for note in notes:
         print(f"pacman: {note}", file=sys.stderr)
     for trouble in troubles[:SHOWN]:

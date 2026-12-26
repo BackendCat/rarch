@@ -69,8 +69,7 @@ class Disk:
         old, record = change.installed_default(path)
         shipped = word(old, record)
         if stat.S_ISLNK(info.st_mode):
-            # pacman compares what a backup's link points to. That case isn't in the rule.
-            return None if change.backup(path) else "link " + os.readlink(self.root + path)
+            return self.link(path, change, (shipped, "md5 " + record if record else None))
         if not stat.S_ISREG(info.st_mode):
             return None
         untouched = old is not None and (info.st_size, int(info.st_mtime)) == (old.size, old.time)
@@ -90,8 +89,23 @@ class Disk:
             return None  # pacman's record and the package's own list contradict each other.
         return found
 
-    def digests(self, path, both):
-        descriptor = os.open(self.root + path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    def link(self, path, change, defaults):
+        """pacman compares what a backup's link points to. Different bytes there make the link an edit like any
+        other. Bytes equal to a default aren't in the rule."""
+        name = "link " + os.readlink(self.root + path)
+        if change.backup(path):
+            try:
+                if not os.path.isfile(self.root + path):
+                    return None if os.path.exists(self.root + path) else name
+                sha256, md5 = self.digests(path, True, follow=True)
+            except PermissionError:
+                return None
+            if {"sha256 " + sha256, "md5 " + md5}.intersection((*defaults, word(change.incoming_default(path)))):
+                return None
+        return name
+
+    def digests(self, path, both, follow=False):
+        descriptor = os.open(self.root + path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC | (0 if follow else os.O_NOFOLLOW))
         sums = [hashlib.sha256()] + ([hashlib.md5(usedforsecurity=False)] if both else [])
         with os.fdopen(descriptor, "rb", buffering=0) as stream:
             while piece := stream.read(1 << 20):

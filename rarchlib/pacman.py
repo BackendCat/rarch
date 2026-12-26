@@ -7,7 +7,7 @@ import re
 import shutil
 import subprocess
 
-ENV = dict(os.environ, LC_ALL="C")
+ENV = dict(os.environ, LC_ALL="C.UTF-8")
 FNMATCH = ctypes.CDLL(None).fnmatch
 FNMATCH.argtypes = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int)
 QUESTION = ":: Proceed with installation? [Y/n]"
@@ -99,14 +99,13 @@ def plan(options: Settings, installed, work: Path):
     reply = run(command, "-Su", "--print-format", "%r\t%n\t%v\t%f\t%s")
     if reply.returncode:
         raise ValueError(f"pacman can't plan the upgrade: {reply.stderr.strip()}")
-    notes = [line for line in reply.stderr.splitlines() if line.startswith("warning:")]
     targets = []
     for line in reply.stdout.splitlines():
         repo, name, version, file, size = line.split("\t")
         if "/" in file or not file.isprintable() or '"' in file or "\\" in file:
             raise ValueError(f"unusual file name {file!r}")
         targets.append(Target(repo, name, version, file, int(size), os.uname().machine))
-    return targets, removals(command, installed, targets), notes
+    return targets, *removals(command, installed, targets)
 
 
 def private(options, work):
@@ -136,8 +135,6 @@ def private(options, work):
 
 def removals(command, installed, targets):
     """--print doesn't name the packages that others replace. The question before the start does, and gets no answer."""
-    if not targets:
-        return frozenset()
     answers = ""
     while True:
         preview = run(command, "-Su", "--dbonly", "--noscriptlet", answers=answers)
@@ -146,6 +143,9 @@ def removals(command, installed, targets):
             break
         answers += "\n"  # Yes, as is the default, to one more replacement.
 
+    notes = [line for line in preview.stderr.splitlines() if line.startswith("warning:")]
+    if not targets and not preview.returncode:
+        return frozenset(), notes
     listed = re.search(r"^Packages \((\d+)\)\s+(.+?)\n\n", preview.stdout, re.M | re.S)
     if preview.returncode != 1 or not preview.stderr.rstrip().endswith(QUESTION) or not listed:
         raise ValueError(f"pacman can't prepare the upgrade: {preview.stderr.strip()[-600:]}")
@@ -157,4 +157,4 @@ def removals(command, installed, targets):
     # The question sorts by name, --print has the order of installation.
     if sorted(added) != sorted(f"{t.name}-{t.version}" for t in targets) or not names.keys() >= set(removed):
         raise ValueError("pacman's list of targets and its question disagree")
-    return frozenset(names[word] for word in removed)
+    return frozenset(names[word] for word in removed), notes

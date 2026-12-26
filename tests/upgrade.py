@@ -1,255 +1,342 @@
-"""Compare the ordinary user's preview to a subsequent disposable -Syu."""
-from subprocess import run
+"""rarch says what will happen, then pacman -Syu does it: python3 tests/upgrade.py"""
 from unittest import main
 import os
+import subprocess
 import tarfile
 
-from command import Fixture
-from root import make_package, pacman
+from fixtures import B, RARCH, System, pacman
 
-B = "backup = etc/x\n"
+NEW = ".pacnew"
+SAVED = ".pacsave"
 
 
-class Upgrade(Fixture):
-    def old(self, name="zzone", files=None, extra="", mtree=True):
-        files = {"etc/x": "old"} if files is None else files
-        pacman(self.base, "-U", make_package(self.cache, name, "1-1", files, extra, mtree=mtree))
+class Edits(System):
+    def test_ordinary_file(self):
+        self.install()
+        self.put("etc/x", "edit")
+        self.publish(self.new())
+        self.upgrade(1, [("lost", "etc/x")], {"x": "new"})
 
-    def new(self, name="zzone", files=None, extra=""):
-        files = {"etc/x": "new"} if files is None else files
-        return make_package(self.cache, name, "2-1", files, extra)
+    def test_outside_etc(self):
+        self.install(files={"usr/lib/unit": "old", "usr/lib/other": "old"})
+        self.put("usr/lib/unit", "edit")
+        self.publish(self.new(files={"usr/lib/unit": "old", "usr/lib/other": "new"}))
+        self.upgrade(1, [("lost", "usr/lib/unit")], {})
+        self.assertEqual((self.root / "usr/lib/unit").read_text(), "old")
 
-    def repo(self, *archives, policy=""):
-        run(["repo-add", "-q", self.cache / "sample.db.tar.gz", *archives], timeout=30, check=True)
-        with self.config.open("a") as stream:
-            stream.write(policy + f"\n[sample]\nServer = file://{self.cache}\n")
+    def test_backup(self):
+        self.install(extra=B)
+        self.put("etc/x", "edit")
+        self.publish(self.new(extra=B))
+        self.upgrade(0, [("merge", "etc/x")], {"x": "edit", "x" + NEW: "new"})
 
-    def put(self, value, name="x"):
-        (self.root / "etc" / name).write_text(value)
+    def test_same_default(self):
+        self.install(extra=B)
+        self.put("etc/x", "edit")
+        self.publish(self.new(files={"etc/x": "old"}, extra=B))
+        self.upgrade(0, [("stays", "etc/x")], {"x": "edit"})
 
-    def compare(self, code, expected, *messages, refused=False):
-        output = self.check(code, sync=True)
-        for message in messages:
-            self.assertIn(message, output)
-        if not code:
-            self.assertNotIn("lost  ", output)
-        committed = pacman(self.base, "-Syu", ok=not refused)
-        if refused:
-            self.assertIn("exists in filesystem", committed)
-        self.assertEqual({p.name: p.read_text() for p in (self.root / "etc").iterdir()}, expected)
-        return output
+    def test_edit_that_the_package_took_over(self):
+        self.install()
+        self.put("etc/x", "new")
+        self.publish(self.new())
+        self.upgrade(0, [], {"x": "new"})
 
-    def test_clean_backup_deletes_pending(self):
-        self.old(extra=B)
-        self.put("review", "x.pacnew")
-        self.repo(self.new(extra=B))
-        self.compare(1, {"x": "new"}, "lost  'etc/x.pacnew'")
+    def test_backup_that_becomes_ordinary(self):
+        self.install(extra=B)
+        self.put("etc/x", "edit")
+        self.publish(self.new())
+        self.upgrade(1, [("off", "etc/x")], {"x": "new", "x" + SAVED: "edit"})
 
-    def test_even_a_kept_owners_file_is_deleted(self):
-        self.old(extra=B)
-        self.old("zztwo", {"etc/x.pacnew": "theirs"})
-        self.repo(self.new(extra=B))
-        self.compare(1, {"x": "new"}, "0 losses", "side file replaced  'etc/x.pacnew'  owned by zztwo")
-        self.assertIn("missing", pacman(self.base, "-Qk", "zztwo", ok=False))
+    def test_dropped_backup(self):
+        self.install(files={"etc/x": "old", "etc/y": "y"}, extra=B)
+        self.put("etc/x", "edit")
+        self.publish(self.new(files={"etc/y": "y"}))
+        self.upgrade(1, [("off", "etc/x")], {"y": "y", "x" + SAVED: "edit"})
 
-    def test_edit_to_a_kept_owners_file(self):
-        self.old(extra=B)
-        self.old("zztwo", {"etc/x.pacnew": "theirs"})
-        self.put("review", "x.pacnew")
-        self.repo(self.new(extra=B))
-        self.compare(1, {"x": "new"}, "lost  'etc/x.pacnew'", "owned by zztwo", "1 loss")
+    def test_dropped_ordinary_file(self):
+        self.install(files={"etc/x": "old", "etc/y": "y"})
+        self.put("etc/x", "edit")
+        self.publish(self.new(files={"etc/y": "y"}))
+        self.upgrade(1, [("lost", "etc/x")], {"y": "y"})
 
-    def test_plain_control(self):
-        self.old()
-        self.put("review", "x.pacnew")
-        self.repo(self.new())
-        self.compare(0, {"x": "new", "x.pacnew": "review"}, "safe  'etc/x.pacnew'")
+    def test_deleted_file(self):
+        self.install()
+        (self.root / "etc/x").unlink()
+        self.publish(self.new())
+        self.upgrade(0, [("back", "etc/x")], {"x": "new"})
 
-    def test_local_copy_survives(self):
-        self.old()
-        self.put("edit")
-        self.put("edit", "x.pacnew")
-        self.repo(self.new())
-        self.compare(0, {"x": "new", "x.pacnew": "edit"}, "bytes remain at 'etc/x.pacnew'")
+    def test_ordinary_link(self):
+        self.install(files={"etc/l": ("old",), "etc/m": ("old",), "etc/n": "old"})
+        for name in ("l", "n"):
+            (self.root / "etc" / name).unlink()
+            (self.root / "etc" / name).symlink_to("/dev/null")
+        self.publish(self.new(files={"etc/l": ("new",), "etc/m": ("new",), "etc/n": "new"}))
+        self.upgrade(1, [("lost", "etc/l"), ("lost", "etc/n")], {"l": "-> new", "m": "-> new", "n": "new"})
 
-    def test_old_vendor_copy_removed(self):
-        self.old(extra=B)
-        self.put("old", "x.pacnew")
-        self.repo(self.new(extra=B))
-        self.compare(0, {"x": "new"}, "safe bytes  'etc/x.pacnew'  removed")
+    def test_name_with_letters_and_spaces(self):
+        self.install(files={"etc/zażółć gęślą": "old"})
+        self.put("etc/zażółć gęślą", "edit")
+        self.publish(self.new(files={"etc/zażółć gęślą": "new"}))
+        (_, _, line), = self.rarch(1)
+        self.assertIn(f"'{self.root}/etc/zażółć gęślą'", line)
 
-    def test_unknown_still_names_pending(self):
-        self.old(mtree=False)
-        self.put("review", "x.pacnew")
-        self.repo(self.new(), policy="NoUpgrade = etc/x\n")
-        self.compare(2, {"x": "old", "x.pacnew": "new"}, "unknown  'etc/x.pacnew'")
+    def test_package_with_md5_only(self):
+        self.install(mtree="md5", files={"etc/x": "old", "etc/y": "old"}, extra=B)
+        self.put("etc/x", "edit")
+        self.put("etc/y", "edit")
+        self.publish(self.new(files={"etc/x": "new", "etc/y": "new"}, extra=B))
+        self.upgrade(1, [("lost", "etc/y"), ("merge", "etc/x")], {"x": "edit", "x" + NEW: "new", "y": "new"})
 
-    def test_newly_marked_backup(self):
-        self.old()
-        self.put("edit")
-        self.put("review", "x.pacnew")
-        self.repo(self.new(extra=B))
-        self.compare(1, {"x": "edit", "x.pacnew": "new"}, "lost  'etc/x.pacnew'", "kept beside")
+    def test_package_without_mtree(self):
+        self.install(mtree=None)
+        self.put("etc/x", "edit")
+        self.publish(self.new())
+        self.upgrade(2, [("unknown", "etc/x")], {"x": "new"})
 
+    def test_script(self):
+        self.install()
+        self.publish(self.new(files={"etc/x": "new", ".INSTALL": "post_upgrade() { :; }\n"}))
+        self.upgrade(0, [], {"x": "new"})
+        self.assertIn("1 of them run a script of their own", self.errors)
+
+    def test_only_root_can_read(self):
+        self.install(files={"etc/x": "old", "etc/y": "old", "etc/z": "old"}, extra=B)
+        for name in "xyz":
+            if name != "z":
+                self.put(f"etc/{name}", "edit")
+            (self.root / "etc" / name).chmod(0)
+        self.publish(self.new(files={"etc/x": "new", "etc/y": "new", "etc/z": "new"}, extra=B))
+        before = (self.root / "etc/x").stat()
+        reply = subprocess.run([RARCH, "--config", self.config], capture_output=True, text=True)
+        self.assertEqual(reply.returncode, 1, reply.stderr)
+        self.assertIn("etc/x  one 2-1 puts its default in x.pacnew (only root can read it", reply.stdout)
+        self.assertIn("etc/y  one 2-1 replaces it (only root can read it", reply.stdout)
+        self.assertNotIn("etc/z", reply.stdout)
+        self.assertEqual((self.root / "etc/x").stat(), before)
+
+
+class Beside(System):
+    """The .pacnew and .pacsave files that somebody still wants to read."""
+
+    def test_unfinished_merge(self):
+        for kept, now, left in (("old", "new", {}), ("edit", "edit", {"x" + NEW: "new"})):
+            with self.subTest(kept):
+                self.setUp()
+                self.install(extra=B)
+                self.put("etc/x", kept)
+                self.put("etc/x.pacnew", "half merged")
+                self.publish(self.new(extra=B))
+                said = [("lost", "etc/x.pacnew")] + ([("merge", "etc/x")] if left else [])
+                self.upgrade(1, said, {"x": now, **left})
+
+    def test_same_default_over_an_unfinished_merge(self):
+        self.install(extra=B)
+        self.put("etc/x", "edit")
+        self.put("etc/x.pacnew", "half merged")
+        self.publish(self.new(files={"etc/x": "old"}, extra=B))
+        self.upgrade(1, [("lost", "etc/x.pacnew"), ("merge", "etc/x")], {"x": "edit", "x" + NEW: "old"})
+
+    def test_pacnew_that_nobody_touched_is_quiet(self):
+        """Year after year: an edit, a .pacnew that is never read, and the next one."""
+        self.install(extra=B)
+        self.put("etc/x", "edit")
+        for version in range(2, 5):
+            pacman(self.base, "-U", self.new(files={"etc/x": f"default {version}"}, extra=B, version=f"{version}-1"))
+        self.publish(self.new(extra=B, version="9-1"))
+        self.upgrade(0, [("merge", "etc/x")], {"x": "edit", "x" + NEW: "new"})
+
+    def test_ordinary_file_leaves_pacnew_alone(self):
+        self.install()
+        self.put("etc/x.pacnew", "notes")
+        self.publish(self.new())
+        self.upgrade(0, [], {"x": "new", "x" + NEW: "notes"})
+
+    def test_copy_survives(self):
+        self.install()
+        self.put("etc/x", "edit")
+        self.put("etc/x.pacnew", "edit")
+        self.publish(self.new())
+        self.upgrade(1, [("off", "etc/x")], {"x": "new", "x" + NEW: "edit"})
+
+    def test_older_saves_move_up(self):
+        self.install(extra=B)
+        for name, value in (("x", "edit"), ("x.pacsave", "earlier"), ("x.pacsave.1", "earliest")):
+            self.put(f"etc/{name}", value)
+        self.publish(self.new())
+        self.upgrade(1, [("off", "etc/x")], {
+            "x": "new", "x.pacsave": "edit", "x.pacsave.1": "earlier", "x.pacsave.2": "earliest"})
+
+    def test_folder_at_pacnew(self):
+        self.install(extra=B)
+        self.put("etc/x", "edit")
+        (self.root / "etc/x.pacnew").mkdir()
+        self.publish(self.new(extra=B))
+        self.upgrade(2, [("unknown", "etc/x")], {"x": "edit", "x" + NEW: "new"})
+
+
+class Owners(System):
+    """Files that go from one package to another."""
+
+    def hand_over(self, extra):
+        self.install(extra=B)
+        self.put("etc/x", "edit")
+        self.install("two", {"etc/y": "y"})
+        self.publish(self.new(files={}), self.new("two", extra=extra))
+
+    def test_to_an_ordinary_file(self):
+        self.hand_over("")
+        self.upgrade(1, [("lost", "etc/x")], {"x": "new"})
+
+    def test_to_a_backup(self):
+        self.hand_over(B)
+        self.upgrade(0, [("merge", "etc/x")], {"x": "edit", "x" + NEW: "new"})
+
+    def test_replaced_package(self):
+        self.install(extra=B)
+        self.put("etc/x", "edit")
+        self.publish(self.new("two", extra="replaces = one\nconflict = one\n"))
+        self.upgrade(1, [("off", "etc/x")], {"x": "new", "x" + SAVED: "edit"})
+
+    def test_two_packages_with_one_file(self):
+        self.install()
+        self.install("two", {"etc/y": "y"})
+        self.publish(self.new("two"))
+        self.upgrade(1, [("refuse", "etc/x")], {"x": "old", "y": "y"}, refused=True)
+
+    def test_file_of_nobody(self):
+        self.install(files={"etc/y": "y"})
+        self.put("etc/x", "mine")
+        self.publish(self.new(files={"etc/x": "new", "etc/y": "y"}))
+        self.upgrade(1, [("refuse", "etc/x")], {"x": "mine", "y": "y"}, refused=True)
+
+    def test_folder_behind_a_link(self):
+        """/opt on another disk. If no other package has /opt, pacman even puts a folder in place of the link."""
+        for shared in (False, True):
+            with self.subTest(shared=shared):
+                self.setUp()
+                self.install(files={"opt/tool/conf": "old"})
+                if shared:
+                    self.install("two", {"opt/two": "two"})
+                (self.root / "opt").rename(self.root / "srv")
+                (self.root / "opt").symlink_to("srv")
+                self.put("srv/tool/conf", "edit")
+                self.publish(self.new(files={"opt/tool/conf": "new"}))
+                self.upgrade(1, [("lost", "opt/tool/conf")], {})
+                self.assertEqual((self.root / "opt/tool/conf").read_text(), "new")
+                self.assertEqual((self.root / "opt").is_symlink(), shared)
+
+
+class Policy(System):
     def test_no_upgrade(self):
-        self.old()
-        self.put("review", "x.pacnew")
-        self.repo(self.new(), policy="NoUpgrade = etc/x\n")
-        self.compare(1, {"x": "old", "x.pacnew": "new"}, "lost  'etc/x.pacnew'")
+        self.install()
+        self.put("etc/x", "edit")
+        self.publish(self.new(), policy="NoUpgrade = etc/x\n")
+        self.upgrade(0, [("merge", "etc/x")], {"x": "edit", "x" + NEW: "new"})
 
-    def test_equal_defaults_replace_only_an_existing_pending_file(self):
-        self.old(extra=B)
-        self.put("edit")
-        self.put("review", "x.pacnew")
-        self.repo(self.new(files={"etc/x": "old"}, extra=B))
-        self.compare(1, {"x": "edit", "x.pacnew": "old"}, "lost  'etc/x.pacnew'")
+    def test_no_extract_still_deletes(self):
+        self.install(files={"etc/x": "old", "etc/y": "old"})
+        self.put("etc/x", "edit")
+        self.publish(self.new(files={"etc/x": "new", "etc/y": "new"}), policy="NoExtract = etc/* !etc/y\n")
+        self.upgrade(1, [("lost", "etc/x")], {"y": "new"})
 
-    def test_equal_defaults_without_pending(self):
-        self.old(extra=B)
-        self.put("edit")
-        self.repo(self.new(files={"etc/x": "old"}, extra=B))
-        self.compare(0, {"x": "edit"}, "safe  'etc/x'")
+    def test_ignored_package(self):
+        self.install()
+        self.put("etc/x", "edit")
+        self.publish(self.new(), policy="IgnorePkg = one\n")
+        self.upgrade(0, [], {"x": "edit"})
+        self.assertIn("ignoring package upgrade", self.errors)
 
-    def test_pacsave_rotates(self):
-        self.old(extra=B)
-        self.put("edit")
-        self.put("review", "x.pacsave")
-        self.put("earlier", "x.pacsave.1")
-        self.repo(self.new())
-        self.compare(0, {"x": "new", "x.pacsave": "edit", "x.pacsave.1": "review",
-                         "x.pacsave.2": "earlier"}, "saved at 'etc/x.pacsave'", "moved to 'etc/x.pacsave.1'")
 
-    def test_numbered_save_across_gap(self):
-        self.old(extra=B)
-        self.put("edit")
-        self.old("zztwo", {"etc/x.pacsave.2": "earlier"})
-        self.repo(self.new())
-        self.compare(2, {"x": "new", "x.pacsave": "edit", "x.pacsave.3": "earlier"},
-                     "numbered save 'etc/x.pacsave.2' claimed by zztwo")
+class Plan(System):
+    """The lists, the network, and what is left behind."""
 
-    def test_owned_rotation_target(self):
-        self.old(extra=B)
-        self.put("edit")
-        self.put("review", "x.pacsave")
-        self.old("zztwo", {"etc/x.pacsave.1": "earlier"})
-        self.repo(self.new())
-        self.compare(2, {"x": "new", "x.pacsave": "edit", "x.pacsave.1": "review",
-                         "x.pacsave.2": "earlier"}, "Unknown 'etc/x'", "owned by zztwo")
+    def test_nothing_to_do(self):
+        self.install()
+        self.publish(self.new(version="1-1", files={"etc/x": "old"}))
+        self.upgrade(0, [], {"x": "old"})
 
-    def handoff(self, extra):
-        self.old(extra=B)
-        self.put("edit")
-        self.old("zztwo", {"etc/y": "y"})
-        self.repo(self.new(files={}), self.new("zztwo", extra=extra))
-
-    def test_plain_receiver(self):
-        self.handoff("")
-        self.compare(1, {"x": "new"}, "lost  'etc/x'  zzone (backup) -> zztwo (plain)")
-
-    def test_backup_receiver(self):
-        self.handoff(B)
-        self.compare(0, {"x": "edit", "x.pacnew": "new"}, "kept beside", "zzone (backup) -> zztwo (backup)")
-
-    def test_ordered_no_extract(self):
-        self.old(files={"etc/x": "old", "etc/y": "old"})
-        self.put("edit")
-        self.repo(self.new(files={"etc/x": "new", "etc/y": "new"}), policy="NoExtract = etc/* !etc/y\n")
-        self.compare(1, {"y": "new"}, "lost  'etc/x'", "NoExtract  'etc/x'  absent")
-
-    def test_unowned_still_conflicts(self):
-        self.old(files={})
-        self.put("edit")
-        self.repo(self.new(), policy="NoExtract = etc/x\n")
-        self.compare(1, {"x": "edit"}, "Unowned", refused=True)
-
-    def test_fresh_skipped(self):
-        self.old(files={})
-        self.repo(self.new(), policy="NoExtract = etc/x\n")
-        self.compare(0, {}, "NoExtract  'etc/x'  absent")
-        self.assertIn("etc/x", pacman(self.base, "-Ql", "zzone"))
-
-    def test_stale_empty_database(self):
-        self.old()
-        self.put("edit")
-        self.repo(self.new())
-        stale = self.db / "sync/sample.db"
-        with tarfile.open(stale, "w:gz"):
+    def test_newer_list_on_the_server(self):
+        self.install()
+        self.put("etc/x", "edit")
+        self.publish(self.new())
+        with tarfile.open(self.db / "sync/sample.db", "w:gz"):
             pass
-        os.utime(stale, (1, 1))
-        self.compare(1, {"x": "new"}, "sync sample sha256", "target sample/zzone 2-1", "lost  'etc/x'")
+        os.utime(self.db / "sync/sample.db", (1, 1))
+        self.upgrade(1, [("lost", "etc/x")], {"x": "new"})
 
-    def test_ignore(self):
-        self.old()
-        self.repo(self.new(), policy="IgnorePkg = zzone\n")
-        self.compare(0, {"x": "old"}, "0 incoming", "ignoring")
+    def test_no_list(self):
+        self.install()
+        with self.config.open("a") as stream:
+            stream.write(f"\n[absent]\nServer = file://{self.base}/repo\n")
+        self.assertEqual(self.rarch(2), [])
+        self.assertIn("no answer", self.errors)
 
-    def test_replacement(self):
-        self.old(extra=B)
-        self.put("edit")
-        self.repo(self.new("zztwo", extra="replaces = zzone\n"))
-        self.compare(0, {"x": "new", "x.pacsave": "edit"}, "remove zzone", "saved at 'etc/x.pacsave'")
+    def test_damaged_and_missing_packages_hide_nothing(self):
+        self.install()
+        self.put("etc/x", "edit")
+        for name in ("two", "three"):
+            self.install(name, {f"etc/{name}": "old"})
+        damaged, gone = (self.new(name, {f"etc/{name}": "new"}) for name in ("two", "three"))
+        self.publish(self.new(), damaged, gone)
+        damaged.write_bytes(damaged.read_bytes()[:700])
+        gone.unlink()
+        self.assertEqual([line[:2] for line in self.rarch(2)], [("lost", "etc/x")])
+        self.assertIn("not checked: three: not fetched", self.errors)
+        self.assertIn("not checked: two: ", self.errors)
 
-    def test_false_replacement_predicate(self):
-        self.old()
-        self.old("zztwo", {"etc/y": "y"})
-        self.repo(self.new("zztwo", extra="replaces = zzone<1\n"))
-        output = self.compare(1, {"x": "old", "y": "y"}, "TwoOwners  zzone, zztwo", refused=True)
-        self.assertNotIn("remove zzone", output)
+    def test_second_server(self):
+        self.install()
+        self.put("etc/x", "edit")
+        self.publish(self.new())
+        text = self.config.read_text()
+        self.config.write_text(text.replace("[sample]\n", f"[sample]\nServer = file://{self.base}/absent\n"))
+        self.assertEqual([line[:2] for line in self.rarch(1)], [("lost", "etc/x")])
 
-    def test_absolute_link_does_not_hide_a_loss(self):
-        self.old()
-        self.put("edit")
-        self.old("zztwo", {})
-        self.repo(self.new(), self.new("zztwo", {"etc/link": ("/usr",)}))
-        output = self.check(2, sync=True)
-        self.assertIn("lost  'etc/x'", output)
-        self.assertIn("partial findings", output)
-        self.assertIn("zztwo -", output)
-        pacman(self.base, "-Syu")
-        self.assertEqual((self.root / "etc/x").read_text(), "new")
-        self.assertEqual(os.readlink(self.root / "etc/link"), "/usr")
+    def test_long_lists(self):
+        """The lists of a package with many files go on behind the first 64 KiB."""
+        many = {f"usr/share/{os.urandom(16).hex()}": str(i) for i in range(20000)}
+        self.install(files={"etc/x": "old"})
+        self.put("etc/x", "edit")
+        self.publish(self.new(files={**many, "etc/x": "new"}))
+        self.assertEqual([line[:2] for line in self.rarch(1)], [("lost", "etc/x")])
 
-    def test_missing_baseline(self):
-        self.old(mtree=False)
-        self.put("edit")
-        self.repo(self.new())
-        self.compare(2, {"x": "new"}, "Unknown 'etc/x'")
+    def test_folder_of_packages(self):
+        self.install()
+        self.put("etc/x", "edit")
+        self.new()
+        self.assertEqual([line[:2] for line in self.rarch(1, self.base / "repo")], [("lost", "etc/x")])
 
-    def test_effective_config(self):
-        self.old()
-        self.put("edit")
-        self.repo(self.new(), policy=f"RootDir = {self.root}\nDBPath = {self.db}\nVerbosePkgLists\n"
-                  "CheckSpace\nParallelDownloads = 4\nColor\nDownloadUser = nobody\n")
-        result = self.check(1, sync=True, configured=True)
-        self.assertIn(f"root {str(self.root)!r}  db {str(self.db)!r}", result)
-        self.assertIn("lost  'etc/x'", result)
-        self.assertIn("effective configuration sha256", result)
-        self.assertIn("private downloads run as the calling user", result)
+    def test_locked(self):
+        (self.db / "db.lck").touch()
+        self.rarch(2)
+        self.assertIn("pacman is at work", self.errors)
 
-    def test_private_download(self):
-        self.old()
-        self.put("edit")
-        self.repo(self.new())
-        output = self.check(1, "--cache", self.incoming, "--download", sync=True)
-        self.assertIn("lost  'etc/x'", output)
+    def test_nothing_is_left_behind(self):
+        self.install()
+        self.publish(self.new())
+        scratch = self.base.parent / "tmp"
+        scratch.mkdir()
+        env = dict(os.environ, TMPDIR=str(scratch))
+        self.rarch(0, env=env)
+        self.assertEqual(list(scratch.iterdir()), [])
+        for number in (2, 15, 1):
+            process = subprocess.Popen(["timeout", "--signal", str(number), "0.4", RARCH,
+                                        "--config", self.config], env=env, stdout=-3, stderr=-3)
+            process.wait(30)
+            self.assertEqual(list(scratch.iterdir()), [], f"after signal {number}")
 
-    def replace_directory(self, same):
-        self.old(files={"etc/dir/": None, "etc/dir/z": "x"})
-        self.old("zztwo", {})
-        link = {"etc/dir": ("other",)}
-        self.repo(self.new(files=link if same else {}), self.new("zztwo", {} if same else link))
-
-    def test_directory_transfer(self):
-        self.replace_directory(False)
-        self.assertIn("DirectoryTransfer", self.check(1, sync=True))
-        self.assertIn("exists in filesystem", pacman(self.base, "-Syu", ok=False))
-        self.assertEqual((self.root / "etc/dir/z").read_text(), "x")
-
-    def test_directory_same_owner(self):
-        self.replace_directory(True)
-        self.assertIn("Unknown 'etc/dir'", self.check(2, sync=True))
-        pacman(self.base, "-Syu")
-        self.assertEqual(os.readlink(self.root / "etc/dir"), "other")
+    def test_everything_is_read_only(self):
+        """Works where no file but those in its own temporary folder can be written."""
+        self.install()
+        self.put("etc/x", "edit")
+        self.publish(self.new())
+        scratch = self.base.parent / "tmp"
+        scratch.mkdir()
+        command = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--bind", scratch, scratch,
+                   "--setenv", "TMPDIR", scratch, RARCH, "--config", self.config]
+        reply = subprocess.run(command, text=True, capture_output=True, timeout=60)
+        self.assertIn("lost ", reply.stdout, reply.stderr)
 
 
 if __name__ == "__main__":
