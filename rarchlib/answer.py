@@ -164,7 +164,12 @@ def judged(path, o, change):
         else:
             yield "stays", path, package
     elif edited:
-        yield "off", path, f"{without}, yours goes to {leaf}.pacsave"
+        side = o.side_copy()
+        if side is None:
+            yield "unknown", path, "cannot locate a copy of the active file"
+        else:
+            action = "goes to" if side == ".pacsave" and o.saved != o.active else "survives in"
+            yield "off", path, f"{without}, yours {action} {leaf}{side}"
     elif not o.active and o.old and o.active_after:
         yield "back", path, f"you deleted it, {incoming} brings it back"
     if o.pending_lost:

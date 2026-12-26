@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
 from subprocess import PIPE, run
+from typing import Literal
 
 from .records import Package
 
@@ -33,6 +34,17 @@ class Outcome:
     active_lost: int
     pending_lost: int
     saved_lost: int
+
+    def side_copy(self) -> Literal[".pacsave", ".pacnew", ".pacsave.1"] | None:
+        """A surviving copy of the active bytes. A clear loss flag alone names no file."""
+        if self.active:
+            if self.active == self.saved_after:
+                return ".pacsave"
+            if self.active == self.pending_after:
+                return ".pacnew"
+            if self.active == self.rotated_after:
+                return ".pacsave.1"
+        return None
 
 
 class Change:

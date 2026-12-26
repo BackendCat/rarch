@@ -296,7 +296,9 @@ class Beside(System):
         self.put("etc/x", "edit")
         self.put("etc/x.pacnew", "edit")
         self.publish(self.new())
-        self.upgrade(1, [("off", "etc/x")], {"x": "new", "x" + NEW: "edit"})
+        lines = self.upgrade(1, [("off", "etc/x")], {"x": "new", "x" + NEW: "edit"})
+        self.assertIn("x.pacnew", lines[0][2])
+        self.assertNotIn("x.pacsave", lines[0][2])
 
     def test_older_saves_move_up(self):
         self.install(extra=B)
