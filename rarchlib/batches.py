@@ -11,7 +11,7 @@ import zlib
 
 from . import records
 from .disk import SIDES, family, word
-from .plan import Change, judge
+from .plan import Change, JudgeFailure, judge
 
 ROWS = 6000
 
@@ -145,7 +145,7 @@ class Lists:
             # The judge expands parents too. Only their own batch has all their owners.
             missing = part.paths.keys() - replies.keys()
             if missing:
-                raise ValueError(f"the judge missed {min(missing)!r}")
+                raise JudgeFailure(f"the judge missed {min(missing)!r}")
             yield part, {p: replies[p] for p in part.paths}
             done += size
             progress.show("Checking file claims", done, count)

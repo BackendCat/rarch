@@ -7,7 +7,9 @@ import hashlib
 import json
 import os
 import re
+import sqlite3
 import stat
+import subprocess
 import sys
 
 from . import answer, heads, pacman, records
@@ -15,7 +17,7 @@ from .batches import Lists
 from .children import run
 from .command import ERRORS
 from .disk import Disk
-from .plan import Change, JUDGE
+from .plan import Change, JUDGE, JudgeFailure
 from .progress import quiet
 
 NAME = re.compile(r"[a-zA-Z0-9@_+][a-zA-Z0-9@._+-]*")
@@ -163,7 +165,7 @@ def check(command, targets, work):
     if not targets or len(targets) != len(set(targets)) or not all(map(NAME.fullmatch, targets)):
         raise ValueError("missing, repeated or invalid hook targets")
     if not os.access(JUDGE, os.X_OK):
-        raise ValueError("rarch's judge is missing")
+        raise JudgeFailure("rarch's judge is missing")
     options = pacman.settings(None, None, None, None)
     if options.root != Path("/") or pacman.version() != pacman.MEASURED:
         raise ValueError("requires pacman 7.1 and RootDir = /")
@@ -231,6 +233,9 @@ def main():
         targets = sys.stdin.read().splitlines()
         with TemporaryDirectory(prefix="rarch-") as folder:
             status, verify, messages = check(operation(sys.argv[2:]), targets, Path(folder))
+    except (JudgeFailure, OSError, sqlite3.Error, subprocess.SubprocessError) as error:
+        # The supervisor must not offer consent for a broken check.
+        status, verify, messages = 3, [], [f"rarch: Check failed. {error}"]
     except ERRORS as error:
         status, verify, messages = 2, [], [f"rarch: incomplete. {error}"]
     print(json.dumps(["rarch", verify, messages]))

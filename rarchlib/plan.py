@@ -120,6 +120,10 @@ class Change:
                    for owners, packages in ((self.leaving, self.old), (self.coming, self.new)) if path in owners)
 
 
+class JudgeFailure(ValueError):
+    """There is no reliable report to approve."""
+
+
 def judge(change: Change, disk: dict[str, Observation], word) -> dict[str, str | Outcome]:
     numbers = {"": 0}
 
@@ -149,19 +153,19 @@ def judge(change: Change, disk: dict[str, Observation], word) -> dict[str, str |
 
     reply = run([JUDGE], input="\n".join(lines).encode(), stdout=PIPE, stderr=PIPE, timeout=300)
     if reply.returncode:
-        raise ValueError(f"the judge stopped: {reply.stderr.decode(errors='replace').strip()[-300:]}")
+        raise JudgeFailure(f"the judge stopped: {reply.stderr.decode(errors='replace').strip()[-300:]}")
     *rows, end, _ = [*reply.stdout.decode().split("\n")] if reply.stdout else ("", "")
     if end != ".":
-        raise ValueError("the judge's answer is cut short")
+        raise JudgeFailure("the judge's answer is cut short")
     answers = {}
     for row in rows:
         answer, _, path = row.partition("\t")
         decision, _, answer = answer.partition(" ")
         if decision not in ("go", "stop") or not answer or not path:
-            raise ValueError("missing decision from the judge")
+            raise JudgeFailure("missing decision from the judge")
         if decision == "stop" and path in change.paths:
             change.stops.add(path)
         if path in answers:
-            raise ValueError(f"two answers for {path!r}")
+            raise JudgeFailure(f"two answers for {path!r}")
         answers[path] = Outcome(*map(int, answer.split()[1:])) if answer.startswith("Files ") else answer
     return answers

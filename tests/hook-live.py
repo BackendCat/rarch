@@ -9,6 +9,7 @@ import hashlib
 import os
 import pty
 import select
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -54,7 +55,7 @@ def enter(command):
     os.chdir("/")
 
 
-def interactive(command, answer):
+def interactive(command, answer, *, expect=True):
     pid, master = pty.fork()
     if not pid:
         try:
@@ -64,7 +65,10 @@ def interactive(command, answer):
             os._exit(127)
     output = b""
     try:
-        for question, response in ((b"Proceed with installation?", b"y"), (PROMPT, answer), (None, None)):
+        questions = [(b"Proceed with installation?", b"y")]
+        if expect:
+            questions.append((PROMPT, answer))
+        for question, response in [*questions, (None, None)]:
             while not question or question not in output:
                 if not select.select([master], [], [], 15)[0]:
                     raise TimeoutError(output)
@@ -76,16 +80,23 @@ def interactive(command, answer):
                     assert not question, output
                     break
                 output += part
+                if not expect:
+                    assert PROMPT not in output, output
             if question:
                 if question == PROMPT:
                     parent = Path("/proc") / str(pid)
                     assert (parent / "exe").samefile(ROOT / "usr/bin/pacman")
                     assert (parent / "cmdline").read_bytes() == os.fsencode("\0".join(command) + "\0")
+                if response is None:
+                    break  # Close the terminal at the hook's question.
                 os.write(master, response + b"\n")
     finally:
         os.close(master)
         _, status = os.waitpid(pid, 0)
-    assert output.index(b"lost") < output.index(PROMPT), output
+    if expect:
+        assert output.index(b"lost") < output.index(PROMPT), output
+    else:
+        assert PROMPT not in output, output
     return os.waitstatus_to_exitcode(status), output.decode()
 
 
@@ -126,6 +137,9 @@ def package(name, version, value="old", backup=False, replaces=None, script=Fals
     if replaces:
         extra += f"replaces = {replaces}\nconflict = {replaces}\n"
     files = {}
+    if name == "python":
+        target = os.readlink(ROOT / "usr/bin/python3")
+        files["usr/bin/python3"] = (target if version == "1-1" else "./" + target,)
     if name == "link":
         files["etc/a"] = "other" if version == "1-1" else "old"
     files[path] = value
@@ -208,6 +222,8 @@ for missing in (BIN / "rarch", BIN / "rarchlib/judge", BIN / "pretransaction.py"
     try:
         pacman("-Syu", stop="failed to run transaction hooks")
         assert unit.read_text() == "own"
+        code, output = interactive(["/usr/bin/pacman", "-Syu"], None, expect=False)
+        assert code and unit.read_text() == "own", output
     finally:
         moved.rename(missing)
 # An empty reply, even with exit 0, must never pass.
@@ -223,6 +239,35 @@ print(json.dumps(['rarch', [], ['checked privileges']]))
 sys.exit(2)
 """)
     pacman("-Syu", stop="checked privileges")
+    worker.write_text("""print('["rarch", [], [""]]')\nraise SystemExit(2)""")
+    pacman("-Syu", stop="invalid checker response")
+    # Feed a disk failure through the real worker after the privilege drop.
+    worker.write_bytes(original.replace(b"from rarchlib.guard import main", b"""from rarchlib.guard import main
+    import sqlite3
+    def full(*args):
+        raise sqlite3.OperationalError("database or disk is full")
+    sqlite3.connect = full"""))
+    code, output = interactive(["/usr/bin/pacman", "-Syu"], None, expect=False)
+    assert code and "database or disk is full" in output and unit.read_text() == "own", output
+    # Test the root comparison independently of the worker's own link policy.
+    safe = ROOT / "etc/safe"
+    safe.mkdir()
+    file = safe / "private"
+    file.write_text("old")
+    file.chmod(0o600)
+    sha = hashlib.sha256(b"old").hexdigest()
+    alias = ROOT / "etc/alias"
+    alias.symlink_to("safe", target_is_directory=True)
+    for name in ("alias/private", "safe/private", "safe/../safe/private", "via-link"):
+        if name == "safe/private":
+            safe.chmod(0o777)
+        else:
+            safe.chmod(0o755)
+        if name == "via-link":
+            (ROOT / "etc/via-link").symlink_to("safe/private")
+        worker.write_text(f"""print('["rarch", [["etc/{name}", "{sha}", null]], []]')""")
+        pacman("-Syu", stop="Cannot confirm")
+    alias.unlink()
     worker.write_bytes(b"")
     pacman("-Syu", stop="checker failed")
     worker.write_text("raise SystemExit(9)\n")
@@ -232,6 +277,22 @@ sys.exit(2)
     assert unit.read_text() == "own"
 finally:
     worker.write_bytes(original)
+# Another front end using the same transaction code is not the known pacman.
+front = ROOT / "usr/bin/frontend"
+shutil.copyfile(ROOT / "usr/bin/pacman", front)
+front.chmod(0o755)
+cmd = ["/usr/bin/frontend", "-Syu", "--noconfirm"]
+reply = subprocess.run(cmd, preexec_fn=lambda: enter(cmd), start_new_session=True, capture_output=True,
+                       stdin=subprocess.DEVNULL, timeout=30, env=ENV)
+assert reply.returncode and b"caller is not pacman" in reply.stdout + reply.stderr, reply
+front.unlink()
+if MIRROR:
+    # This chroot has no proc mount. Omit the two simulated entries too.
+    MIRROR = False
+    try:
+        pacman("-Syu", stop="incomplete")
+    finally:
+        MIRROR = True
 pacman("-U", "/lab/" + new[0].name, stop="incomplete")
 pacman("-Syu", "--cachedir", "/cache", stop="incomplete")
 pacman("-Syu", stop="lost    /etc/unit")
@@ -242,11 +303,34 @@ cmd = ["/usr/bin/pacman", "-Syu"]
 reply = subprocess.run(cmd, preexec_fn=lambda: enter(cmd), start_new_session=True, capture_output=True,
                        input=b"y\nyes\n", timeout=15, env=ENV)
 assert reply.returncode and b"lost    /etc/unit" in reply.stdout + reply.stderr, reply
+code, output = interactive(cmd, None)
+assert code and unit.read_text() == "own", output
+lock = ROOT / "var/lib/pacman/db.lck"
+print("Closed terminal at approval, pacman status", code, "stale test lock", lock.exists())
+# We waited for this one test process. No other package manager uses this root.
+lock.unlink(missing_ok=True)
 for answer in (b"", b"no", b"y"):
     pacman("-Syu", answer=answer, stop="lost")
     assert unit.read_text() == "own"
 pacman("-Syu", answer=b"yes")
 assert unit.read_text() == "new"
+# Install a fixture that owns the real interpreter link in this expendable root.
+switch("disable")
+python = package("python", "1-1")
+executable = ROOT / "usr/bin/python3"
+if not executable.is_symlink() or os.readlink(executable).startswith("/"):
+    sys.exit("use the ordinary Arch python3 link")
+executable.unlink()
+pacman("-U", "/lab/" + python[0].name)
+switch("enable")
+unit = edit("unit")
+publish(package("python", "2-1"), package("unit", "3-1", "next"))
+pacman("-Syu", stop="lost    /etc/unit")
+assert unit.read_text() == "own" and not os.readlink(executable).startswith("./")
+unit.write_text("new")
+pacman("-Syu")
+assert unit.read_text() == "next" and os.readlink(executable).startswith("./")
+print("Different caller, full scratch database and an upgrade of the interpreter link checked.")
 print("Missing components, -U, alternate arguments, two versions, dated edit and terminal consent checked.")
 edit("pending.pacnew")
 publish(package("pending", "2-1", "new", backup=True))
@@ -288,6 +372,16 @@ publish(package("private", "2-1", "new"))
 pacman("-Syu", stop="contents of /etc/private")
 assert private.read_text() == "own"
 private.write_text("old")
+alias = ROOT / "etc/alias"
+os.link(private, alias)
+pacman("-Syu", stop="contents of /etc/private")
+alias.unlink()
+os.chown(private, 1004, 1004)
+pacman("-Syu", stop="contents of /etc/private")
+os.chown(private, 0, 0)
+private.chmod(0o620)
+pacman("-Syu", stop="contents of /etc/private")
+private.chmod(0o600)
 pacman("-Syu")
 assert private.read_text() == "new"
 secret = edit("shut.pacnew")
@@ -328,3 +422,17 @@ switch("disable")
 pacman("-Syuu")
 assert (ROOT / "etc/down").read_text() == "new"
 print("Removal, replacement, downgrade and disable checked.")
+# Broken Python must not prevent emergency removal.
+switch("enable")
+moved = executable.with_suffix(".absent")
+executable.rename(moved)
+try:
+    pacman("-R", "down", stop="failed to run transaction hooks")
+    subprocess.run([shutil.which("chroot"), ROOT, "/usr/bin/rm", "--", "/etc/pacman.d/hooks/00-rarch.hook"],
+                   check=True, timeout=10)
+    pacman("-R", "down")
+finally:
+    moved.rename(executable)
+switch("remove")
+assert not BIN.exists() and not HOOK.exists()
+print("A single command disabled the hook without Python. Removal checked.")

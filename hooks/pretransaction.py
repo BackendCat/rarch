@@ -2,8 +2,9 @@
 import ctypes
 import hashlib
 import json
-import stat
 import os
+import re
+import stat
 from pathlib import Path
 import subprocess
 import sys
@@ -16,34 +17,52 @@ PR_SET_NO_NEW_PRIVS = 38
 def consent(report):
     # stdin belongs to NeedsTargets. No permission file, variable or second transaction.
     try:
-        with open("/dev/tty", "rb", buffering=0) as reader, open("/dev/tty", "wb", buffering=0) as writer:
-            if os.tcgetpgrp(reader.fileno()) != os.getpgrp():
+        info = os.lstat("/dev/tty")
+        if not stat.S_ISCHR(info.st_mode) or info.st_rdev != os.makedev(5, 0):
+            return None
+        fd = os.open("/dev/tty", os.O_RDWR | os.O_NOFOLLOW | os.O_NOCTTY)
+        with os.fdopen(fd, "r+b", buffering=0) as tty:
+            if not os.path.samestat(info, os.fstat(fd)) or os.tcgetpgrp(fd) != os.getpgrp():
                 return None
-            writer.write(report.encode())
-            termios.tcflush(reader, termios.TCIFLUSH)
-            writer.write(b"rarch: Type yes to proceed with this transaction anyway [no] ")
-            return reader.readline(5) == b"yes\n"
+            data = report.encode()
+            if tty.write(data) != len(data):
+                return None
+            termios.tcflush(tty, termios.TCIFLUSH)
+            question = b"rarch: Press Enter to stop. Type yes to accept the risk this time [no] "
+            if tty.write(question) != len(question):
+                return None
+            return tty.readline(5) == b"yes\n"
     except (OSError, termios.error):
         return None
 
 
+def trusted(info):
+    return info.st_uid == 0 and not info.st_mode & 0o022
+
+
 def unchanged(path, sha, record):
-    # Check only regular files below trusted directories. Never follow
-    # links, open a device, or report contents back to the worker.
+    # Pin each parent before taking another step. A worker supplies only
+    # a relative name and the expected digests. It never receives a reply.
     parts = path.split("/")
-    if parts[0] not in ("etc", "usr") or any(p in ("", ".", "..") for p in parts):
+    if len(parts) < 2 or parts[0] not in ("etc", "usr") or any(p in ("", ".", "..") for p in parts):
         return False
-    name = ""
-    for part in parts:
-        name += "/" + part
-        info = os.lstat(name)
-        if info.st_uid or info.st_mode & 0o022:
+    flags = os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW
+    parent = os.open("/", flags)
+    try:
+        for part in parts[:-1]:
+            if not trusted(os.fstat(parent)):
+                return False
+            child = os.open(part, flags, dir_fd=parent)
+            os.close(parent)
+            parent = child
+        if not trusted(os.fstat(parent)):
             return False
-        if name != "/" + path and not stat.S_ISDIR(info.st_mode):
+        info = os.stat(parts[-1], dir_fd=parent, follow_symlinks=False)
+        if not trusted(info) or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
             return False
-    if not stat.S_ISREG(info.st_mode):
-        return False
-    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+    finally:
+        os.close(parent)
     with os.fdopen(fd, "rb") as stream:
         if not os.path.samestat(info, os.fstat(fd)):
             return False
@@ -51,8 +70,9 @@ def unchanged(path, sha, record):
             return False
         if record:
             stream.seek(0)
-            return hashlib.file_digest(stream, "md5").hexdigest() == record
-    return True
+            if hashlib.file_digest(stream, "md5").hexdigest() != record:
+                return False
+        return info.st_ctime_ns == os.fstat(fd).st_ctime_ns
 
 
 def check():
@@ -69,13 +89,19 @@ def check():
         env={"PATH": "/usr/bin", "LC_ALL": "C.UTF-8", "HOME": "/"}, cwd="/",
         user=USER, group=USER, extra_groups=(), umask=0o077, start_new_session=True,
         capture_output=True, timeout=600)
-    if child.returncode not in (0, 1, 2) or not child.stdout or child.stderr:
+    if child.returncode not in (0, 1, 2, 3) or not child.stdout or child.stderr:
         raise ValueError("the checker failed or is missing")
     tag, verify, messages = json.loads(child.stdout)
     if (tag != "rarch" or not isinstance(verify, list) or not isinstance(messages, list)
+            or not all(isinstance(m, str) and m.strip() for m in messages)
             or bool(messages) != bool(child.returncode)):
         raise ValueError("invalid checker response")
-    for path, sha, record in verify:
+    for item in verify:
+        if (not isinstance(item, list) or len(item) != 3 or not isinstance(item[0], str)
+                or not isinstance(item[1], str) or not re.fullmatch("[0-9a-f]{64}", item[1])
+                or (item[2] is not None and not re.fullmatch("[0-9a-f]{32}", item[2]))):
+            raise ValueError("invalid private file check")
+        path, sha, record = item
         try:
             if unchanged(path, sha, record):
                 continue
@@ -86,14 +112,17 @@ def check():
         return 0
     report = "".join((line if line.isprintable() else ascii(line)) + "\n" for line in messages)
     # Pacman relays stdout asynchronously. Keep the list ahead of the question.
-    decision = None if b"--noconfirm" in args else consent(report)
+    unattended = any(b"--noconfirm".startswith(arg) and arg.startswith(b"--n") for arg in args)
+    decision = None if unattended or child.returncode == 3 else consent(report)
     if decision is None:
         print(report, end="")
+        if child.returncode != 3:
+            print("rarch: No approval received. Review this upgrade in a terminal.")
     return 0 if decision else 1
 
 
 if __name__ == "__main__":
     try:
         sys.exit(check())
-    except (OSError, ValueError, subprocess.SubprocessError) as error:
+    except (OSError, TypeError, ValueError, subprocess.SubprocessError) as error:
         sys.exit(f"rarch: incomplete. {error}")
