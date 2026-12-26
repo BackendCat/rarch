@@ -14,6 +14,7 @@ class Disk:
         self.old_md5 = set()
         self.closed = set()    # Folders that only root can enter
         self.guessed = set()   # Files that only root can read, changed since they were installed
+        self.links = {}        # Links in place of a package's folder, which pacman takes away
 
     def status(self, path):
         """lstat, or None if nothing is there. Links in the folders above are followed, as pacman does."""
@@ -47,7 +48,14 @@ class Disk:
         if info is None:
             return Observation("-", "", skip)
         leaf = path in change.leaves
-        if stat.S_ISDIR(info.st_mode) or (not leaf and stat.S_ISLNK(info.st_mode) and os.path.isdir(self.root + path)):
+        if not leaf and stat.S_ISLNK(info.st_mode) and os.path.isdir(self.root + path):
+            # Measured with pacman 7.1: an upgrade or removal unlinks it, a new package is refused.
+            if path in change.leaving_folders:
+                self.links[path] = os.readlink(self.root + path)
+            elif path in change.coming_folders:
+                return Observation("f", None, skip)
+            return Observation("D", None, skip)
+        if stat.S_ISDIR(info.st_mode):
             if not leaf:
                 return Observation("D", None, skip)
             return Observation("d" if self.vacated(path, change) else "D", None, skip)

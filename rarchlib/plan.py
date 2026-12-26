@@ -63,6 +63,10 @@ class Change:
         return {f[:-1] for name in self.retired for f in self.old[name].files if f.endswith("/")}
 
     @cached_property
+    def coming_folders(self):
+        return {f[:-1] for p in self.new.values() for f in p.files if f.endswith("/")}
+
+    @cached_property
     def coming(self):
         return {f: p.name for p in self.new.values() for f in p.files if not f.endswith("/")}
 

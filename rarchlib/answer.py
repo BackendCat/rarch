@@ -24,6 +24,9 @@ def tell(root, change, answers, disk, troubles, notes, everything, received, sec
     for path, found in answers.items():
         if isinstance(found, Outcome):
             for kind, name, text in judged(path, found, change):
+                behind = next((link for link in disk.links if path.startswith(link + "/")), None)
+                if behind and kind in ("merge", "stays"):
+                    kind, text = "off", f"it stays behind the link {shown('/' + behind)}, which goes away"
                 if path in disk.guessed and kind != "back":
                     text += " (only root can read it, taken as edited since its size or date changed)"
                 lines[kind].append((name, text))
@@ -35,6 +38,9 @@ def tell(root, change, answers, disk, troubles, notes, everything, received, sec
                 lines["unknown"].append((path, REASONS[found]))
         elif found != "OwnershipOnly":
             lines["refuse"].append((path, f"{REASONS.get(found, found)}: {', '.join(owners(path, change))}"))
+    for path, target in disk.links.items():
+        then = "puts a folder in its place" if path in change.coming_folders else "deletes it"
+        lines["lost"].append((path, f"your link to {shown(target)}, pacman {then}"))
     for folder, count in unseen.items():
         lines["unknown"].append((folder, f"only root can look into it, {count} names to check"))
 

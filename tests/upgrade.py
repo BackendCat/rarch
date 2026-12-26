@@ -211,20 +211,31 @@ class Owners(System):
         self.upgrade(1, [("refuse", "etc/x")], {"x": "mine", "y": "y"}, refused=True)
 
     def test_folder_behind_a_link(self):
-        """/opt on another disk. If no other package has /opt, pacman even puts a folder in place of the link."""
+        """/opt on another disk, or a folder of /etc in a git repository. pacman puts a folder in place of the link."""
         for shared in (False, True):
             with self.subTest(shared=shared):
                 self.setUp()
-                self.install(files={"opt/tool/conf": "old"})
+                self.install(files={"opt/tool/conf": "old", "opt/tool/kept": "old"}, extra="backup = opt/tool/kept\n")
                 if shared:
                     self.install("two", {"opt/two": "two"})
                 (self.root / "opt").rename(self.root / "srv")
                 (self.root / "opt").symlink_to("srv")
                 self.put("srv/tool/conf", "edit")
-                self.publish(self.new(files={"opt/tool/conf": "new"}))
-                self.upgrade(1, [("lost", "opt/tool/conf")], {})
+                self.put("srv/tool/kept", "edit")
+                self.publish(self.new(files={"opt/tool/conf": "new", "opt/tool/kept": "new"},
+                                      extra="backup = opt/tool/kept\n"))
+                self.upgrade(1, [("lost", "opt"), ("lost", "opt/tool/conf"), ("off", "opt/tool/kept")], {})
+                self.assertFalse((self.root / "opt").is_symlink())
                 self.assertEqual((self.root / "opt/tool/conf").read_text(), "new")
-                self.assertEqual((self.root / "opt").is_symlink(), shared)
+                self.assertEqual((self.root / "opt/tool/kept").read_text(), "new")
+                self.assertEqual((self.root / "srv/tool/kept").read_text(), "edit")
+
+    def test_new_package_over_a_linked_folder(self):
+        self.install()
+        (self.root / "opt").symlink_to("usr")
+        pacman(self.base, "-U", self.new(files={"etc/x": "new", "opt/tool": "new"}), ok=False)
+        self.publish(self.new(files={"etc/x": "new", "opt/tool": "new"}))
+        self.upgrade(1, [("refuse", "opt")], {"x": "old"}, refused=True)
 
 
 class Policy(System):
