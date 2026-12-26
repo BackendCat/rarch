@@ -50,7 +50,7 @@ ordinary preview and the judge it shares with the hook.
 |---|---|---|
 | Standard error explains `lost` replacements outside the incoming backup list, existing matching defaults and merges. These notes leave status and standard output alone | tests | `upgrade.py: Beside, Edits, Policy` |
 | Progress appears only on a terminal on standard error, disappears before the answer and respects NO_COLOR and TERM=dumb | tests | `progress.py` |
-| Nothing edited, nothing said. Install scripts and hooks of common packages aren't taken for edits | tests, on a system of 280 packages | `live.sh` |
+| Without edits this test printed a summary but no file warnings on stdout | tests, on a system of 280 packages | `live.sh` |
 | Usual edits of listed files (sshd_config, sudoers, pacman.conf, locale.gen, fstab) give status 0 | tests | `real.py` |
 | A pending default from the installed version is never `lost` | tests over five upgrades | `upgrade.py: test_pacnew_that_nobody_touched_is_quiet` |
 
