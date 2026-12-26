@@ -32,13 +32,13 @@ merge   /etc/ssh/sshd_config  openssh 10.6p2-1 puts its default in sshd_config.p
 Keep a copy first: mkdir ~/before-2026-12-26-101530 && cp -a --parents -t ~/before-2026-12-26-101530 /etc/avahi /etc/makepkg.conf.pacnew /usr/lib/systemd/system/nginx.service
 ```
 
-[`tests/live.sh`](tests/live.sh) upgrades a June 2026 system to December 2026 and checks each line. The eight edits include one unchanged file, shown with `--all`. The deletion marked `back` is outside that count.
+[Tests](https://github.com/BackendCat/rarch/blob/v0.4.0/tests/live.sh) check each line on a June to December 2026 upgrade. `--all` shows the unchanged file. The deletion marked `back` is counted separately.
 
 When a package lists a file as a backup, pacman can keep your edit and put the new default beside it as `.pacnew`. Of the 6,955 files in `/etc` that Arch upgraded between 2026-06-01 and 2026-12-20, 4,668 aren't on that list.
 
 ## Install
 
-On x86-64 Arch Linux you need `python`, `fakeroot`, `curl` and `tar`. If you don't use [gh](https://cli.github.com), omit the two lines starting with `gh` and `--signer-workflow`. They ask GitHub whether [this workflow](.github/workflows/release.yml) built the archive.
+On x86-64 Arch Linux you need `python`, `fakeroot`, `curl` and `tar`. If you don't use [gh](https://cli.github.com), omit the two lines starting with `gh` and `--signer-workflow`. They ask GitHub whether [this workflow](https://github.com/BackendCat/rarch/blob/v0.4.0/.github/workflows/release.yml) built the archive.
 
 ```sh
 curl -fLO https://github.com/BackendCat/rarch/releases/download/v0.4.0/rarch-0.4.0-linux-x86_64.tar.gz &&
@@ -150,7 +150,7 @@ Check again if the package set, repository data or file rules change.
 
 - It reads pacman's lists and the files that the upgrade touches. The servers see the requests for lists and package names. rarch does not send them your file contents.
 - It fetches fresh lists from the servers in `pacman.conf`. For each package missing from the cache it reads the start of the archive to get the list of files. In the example, 194 packages took 15 MB and **12 to 38 s**. The terminal shows progress and which server it waits for.
-- Without the downloads, a check with 2,500 installed packages and 900 upgrades took 8 s and 56 MiB of memory ([`tests/scale.py`](tests/scale.py)).
+- [Without downloads](https://github.com/BackendCat/rarch/blob/v0.4.0/tests/scale.py), 2,500 installed packages and 900 upgrades took 8 s and 56 MiB.
 - On a synthetic system with 1,000 installed packages and 194 local upgrades, `--strict` added 0.56 s (3.05 s versus 2.49 s). It read 23,278 more files of 16 KiB each, about 364 MiB. These are medians of seven runs with warm caches. Larger files or a cold disk can take longer.
 - It works in a folder in `$TMPDIR`, usually `/tmp`, and deletes it, also after Ctrl-C, but not after `kill -9`.
 

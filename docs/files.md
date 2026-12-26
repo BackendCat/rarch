@@ -1,7 +1,7 @@
 # What happens to one file
 
 This is the rule that rarch decides by. It is written down a second time, for the proofs, in
-[files/specs/Lib.antt](../files/specs/Lib.antt). It comes from measuring what pacman 7.1.0 (libalpm 16.0.1) leaves on the
+[files/specs/Lib.antt](https://github.com/BackendCat/rarch/blob/v0.4.0/files/specs/Lib.antt). It comes from measuring what pacman 7.1.0 (libalpm 16.0.1) leaves on the
 disk, without its scripts and hooks. [pacman(8)](https://man.archlinux.org/man/pacman.8.en#HANDLING_CONFIG_FILES) and
 [pacman.conf(5)](https://man.archlinux.org/man/pacman.conf.5.en) describe a part of it. The other writes, their order and the
 removals are not in the manuals. No source of pacman was used.
