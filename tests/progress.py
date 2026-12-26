@@ -88,7 +88,7 @@ class Terminal(System):
         scratch = self.base / "scratch"
         scratch.mkdir()
         helper, ready = self.base / "bsdtar", self.base / "pid"
-        helper.write_text(f"#!/bin/sh\necho $$ > '{ready}'\nexec sleep 60\n")
+        helper.write_text(f"#!/bin/sh\nsleep 60 &\necho $$ $! > '{ready}'\nwait\n")
         helper.chmod(0o755)
         self.env.update(TMPDIR=str(scratch), PATH=f"{self.base}:{self.env['PATH']}")
         with subprocess.Popen(self.command, stderr=self.slave, stdout=subprocess.PIPE, env=self.env) as process:
@@ -101,7 +101,10 @@ class Terminal(System):
             self.assertEqual(process.returncode, 2)
         self.assertEqual(list(scratch.iterdir()), [])
         self.assertTrue(os.read(self.master, 8192).endswith(CLEAR.encode()))
-        self.assertFalse(Path("/proc", ready.read_text().strip()).exists())
+        children = ready.read_text().split()
+        self.assertEqual(len(children), 2)
+        for pid in children:
+            self.assertFalse(Path("/proc", pid).exists())
 
 
 if __name__ == "__main__":
