@@ -1,0 +1,113 @@
+from RattleGenerated.Prelude use
+  List, Bool, Option, None, Some, [], cond, eqb, ltb, not, false, true, ℕ, ◌∷◌, ◌++◌, ◌&&◌, ◌||◌, ◌≡◌
+from Rattle.std.specs.Collections.Hashed use Map, lookup
+from Rattle.paths.specs use Path, Index, Complete, active, beside, pending, saved, same
+from Rattle.paths.types use Mark, Role, Kind, Entry
+from Rattle.paths.types.Role use Keep, Add, Retire
+from Rattle.paths.types.Kind use Leaf, Directory, Pending, Saved
+from Rattle.files.types use Family, Item, Change
+from Rattle.files.specs use judge
+from Rattle.owners.types use Claim, Disk, Verdict
+from Rattle.owners.types.Claim use KeepFile, KeepDirectory, AddFile, AddDirectory, RemoveFile, RemoveDirectory
+from Rattle.owners.types.Verdict use Clear, Unowned
+from Rattle.owners.specs use check
+from Rattle.review.types use Seen, Group, Answer
+from Rattle.review.types.Answer use Untouched, Unobserved, Conflict, DirectoryTransfer, Overlap, OwnershipOnly, Unknown, Decided
+
+abbrev pub Observations : Type 0
+Observations = Map Path Seen
+
+abbrev pub vacant : Item
+vacant = record { owner = 0; digest = 0; step = 0; backup = false }
+
+abbrev pub empty : Group
+empty = record {
+  old = vacant; incoming = vacant; touched = false; directory = 0;
+  hold = false; sides = false; auxiliary = false; direct = false;
+}
+
+abbrev pub account : Group → Role → Kind → Item → Group
+account g Retire Leaf it = record g { old = it; direct = true }
+account g Add Leaf it = record g { incoming = it; direct = true }
+account g Retire Directory it = record g { directory = it.owner; direct = true }
+account g Add Directory _ = record g { direct = true }
+account g _ Pending _ = record g { auxiliary = true }
+account g _ Saved _ = record g { auxiliary = true }
+account g _ _ _ = g
+
+abbrev pub step : Group → Mark → Group
+step g m =
+  let c = m.claim in
+  let updated = record g {
+    touched = g.touched || active c.role;
+    hold = g.hold || (active c.role && c.hold);
+    sides = g.sides || beside c;
+  } in account updated c.role m.kind c.item
+
+abbrev pub group : Group → List Mark → Group
+group g [] = g
+group g (m ∷ ms) = group (step g m) ms
+
+abbrev pub role : Role → Kind → List Claim
+role Keep Leaf = [ KeepFile ]
+role Add Leaf = [ AddFile ]
+role Retire Leaf = [ RemoveFile ]
+role Keep Directory = [ KeepDirectory ]
+role Add Directory = [ AddDirectory ]
+role Retire Directory = [ RemoveDirectory ]
+role _ _ = []
+
+abbrev pub roles : List Mark → List Claim
+roles [] = []
+roles (m ∷ ms) = role m.claim.role m.kind ++ roles ms
+
+abbrev pub evidence : Observations → Path → Option Seen
+evidence obs path = lookup obs (same path)
+
+abbrev pub bytes : Option Seen → Option ℕ
+bytes None = None
+bytes (Some s) = s.digest
+
+abbrev pub family : Option ℕ → Option ℕ → Option ℕ → Option Family
+family (Some d) (Some p) (Some s) = Some (record { active = d; pending = p; saved = s; rotated = 0 })
+family _ _ _ = None
+
+abbrev pub observed : Path → Observations → Group → Seen → Option Family
+observed path obs g d = cond g.sides
+  (family d.digest (bytes (evidence obs (pending path))) (bytes (evidence obs (saved path))))
+  (family d.digest (Some 0) (Some 0))
+
+abbrev pub answer : Item → Item → Option Change → Answer
+answer _ _ None = Unknown
+answer a b (Some c) = Decided a b c
+
+abbrev pub eligible : Group → Verdict → Bool
+eligible _ Clear = true
+eligible g Unowned = g.incoming.backup && eqb g.old.owner 0
+eligible _ _ = false
+
+abbrev pub resolve : Path → Observations → Group → Seen → Verdict → Answer
+resolve path obs g d v =
+  cond (not (eligible g v)) (Conflict v)
+  (cond (g.auxiliary && g.direct) Overlap
+  (cond (ltb 0 g.directory && ltb 0 g.incoming.owner && not (eqb g.directory g.incoming.owner))
+    DirectoryTransfer
+  (cond (not d.scope || (eqb g.old.owner 0 && eqb g.incoming.owner 0)) OwnershipOnly
+    (answer g.old g.incoming
+      (judge g.old g.incoming (record { hold = g.hold; skip = d.skip }) (observed path obs g d))))))
+
+abbrev pub inspect : Path → Observations → Group → List Claim → Option Seen → Answer
+inspect _ _ _ _ None = Unobserved
+inspect path obs g claims (Some d) = resolve path obs g d (check claims d.disk)
+
+abbrev pub decide : Path → Observations → List Mark → Answer
+decide path obs marks =
+  let g = group empty marks in
+  cond g.touched (inspect path obs g (roles marks) (evidence obs path)) Untouched
+
+abbrev pub rows : Observations → Index → List (Path × List Mark × Answer)
+rows obs [] = []
+rows obs (x ∷ xs) = (x.0, x.1, decide x.0 obs x.1) ∷ rows obs xs
+
+abbrev pub Reviewed : List Entry → Observations → List (Path × List Mark × Answer) → Type 0
+Reviewed es obs output = (index : Index) × Complete es index × (output ≡ rows obs index)

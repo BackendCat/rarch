@@ -57,7 +57,7 @@ pub fn saved(path: &[u8]) -> Vec<u8>
     name
 }
 
-fn beside(c: Claim) -> bool
+pub fn beside(c: Claim) -> bool
     ensures { result ≡ specs.beside c }
 {
     match c.role {

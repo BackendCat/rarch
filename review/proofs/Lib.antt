@@ -1,0 +1,59 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.std.specs.Lemmas.Lookups use with_maps
+from Rattle.std.specs.Collections.Hashed use AreDistinct
+from RattleGenerated.Prelude use eqb, List, Option, None, Some, [], true, refl, cond, ◌≡◌, ◌∷◌
+from Rattle.paths.specs use Path, Index, same, at_path, collect, expand
+from Rattle.paths.types use Mark, Entry
+from Rattle.review.types use Answer
+from Rattle.review.types.Answer use Unobserved
+from Rattle.review.specs use Observations, rows, decide, Reviewed, evidence, group, empty
+from std.Path use ap, sym, ◌∙◌
+from Rattle.core.specs.Lemmas.Traits.CmpLists use same_if_list_eq
+from std.List use append-nil, append_assoc
+
+pub ruleset default_tactic = (with_maps, append-nil, append_assoc)
+
+-- Read back both the claims and the decision at a key. Distinctness
+-- rules out a second verdict hiding behind the first.
+abbrev pub Output : Type 0
+Output = List (Path × List Mark × Answer)
+
+abbrev pub claims : Output → Index
+claims [] = []
+claims (x ∷ xs) = (x.0, x.1) ∷ claims xs
+
+abbrev pub verdict : Path → Output → Option Answer
+verdict _ [] = None
+verdict q (x ∷ xs) = cond (same q x.0) (Some x.2) (verdict q xs)
+
+abbrev pub expected : Path → Observations → Option (List Mark) → Option Answer
+expected _ _ None = None
+expected q obs (Some ms) = Some (decide q obs ms)
+
+retain : (obs : Observations) (index : Index) → claims (rows obs index) ≡ index
+retain obs [] = refl
+retain obs (entry ∷ rest) = ap (λ xs. entry ∷ xs) (retain obs rest)
+
+lookup_rows : (obs : Observations) (q : Path) (index : Index)
+  → verdict q (rows obs index) ≡ expected q obs (at_path index q)
+lookup_rows obs q [] = refl
+lookup_rows obs q (entry ∷ rest) =
+  let equal : same q entry.0 ≡ true → q ≡ entry.0 = λ h. same_if_list_eq eqb q entry.0 h (λ x y e. grind) in
+  grind (equal, lookup_rows obs q rest)
+
+pub exactly_once : (es : List Entry) (obs : Observations) (out : Output) → Reviewed es obs out
+  → AreDistinct same (claims out) ×
+    ((q : Path) → at_path (claims out) q ≡ collect q None (expand es)) ×
+    ((q : Path) → verdict q out ≡ expected q obs (collect q None (expand es)))
+exactly_once es obs out checked =
+  let index = checked.0 in
+  let all = checked.1.1 in
+  let keys = ap claims checked.2 ∙ retain obs index in
+  (rw keys checked.1.0, rw keys all,
+    λ q. ap (verdict q) checked.2 ∙ lookup_rows obs q index ∙ ap (expected q obs) (all q))
+
+pub absent_observation : (q : Path) (obs : Observations) (ms : List Mark)
+  → (group empty ms).touched ≡ true → evidence obs q ≡ None → decide q obs ms ≡ Unobserved
+absent_observation q obs ms touched absent = grind

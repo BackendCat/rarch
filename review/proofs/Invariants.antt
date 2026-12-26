@@ -1,0 +1,21 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.review.crate.given use evaluate-given, roles-given, group-given
+from Rattle.review.specs use rows, roles as claims, group as gather, empty
+from RattleGenerated.Prelude use ◌++◌, ◌≡◌
+
+abbrev pub group {𝓁} : group-given {𝓁, _}
+group = record {
+  loop-mark = λ now. gather now.g now.mark-iterator ≡ gather empty now.marks.now;
+}
+
+abbrev pub roles {𝓁} : roles-given {𝓁, _}
+roles = record {
+  loop-mark = λ now. now.out ++ claims now.mark-iterator ≡ claims now.marks.now;
+}
+
+abbrev pub evaluate {𝓁} : evaluate-given {𝓁, _}
+evaluate = record {
+  loop-path = λ now. now.out ++ rows now.obs.now now.path-iterator ≡ rows now.obs.now now.args.index;
+}

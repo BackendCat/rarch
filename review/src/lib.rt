@@ -1,0 +1,203 @@
+#![targets("x86_64-linux")]
+#![total]
+
+use files::{Change, Family, Item, Policy, judge};
+use owners::{Claim, Disk, Verdict, check};
+use paths::{Entry, Index, Kind, Mark, Role, pending, project, saved};
+use std::collections::HashMap;
+
+#[derive(Clone, Copy)]
+pub struct Seen {
+    pub disk: Disk,
+    pub digest: Option<usize>,
+    pub scope: bool,
+    pub skip: bool,
+}
+
+pub type Observations = HashMap<Vec<u8>, Seen>;
+
+#[derive(Clone, Copy)]
+pub enum Answer {
+    Untouched,
+    Unobserved,
+    Conflict(Verdict),
+    DirectoryTransfer,
+    Overlap,
+    OwnershipOnly,
+    Unknown,
+    Decided(Item, Item, Change),
+}
+
+#[derive(Clone, Copy)]
+pub struct Group {
+    pub old: Item,
+    pub incoming: Item,
+    pub directory: usize,
+    pub touched: bool,
+    pub hold: bool,
+    pub sides: bool,
+    pub auxiliary: bool,
+    pub direct: bool,
+}
+
+pub fn review(entries: &[Entry], obs: &Observations) -> Vec<(Vec<u8>, Vec<Mark>, Answer)>
+    ensures { specs.Reviewed entries.now obs.now result }
+{
+    let index = project(entries);
+    evaluate(index, obs)
+}
+
+fn evaluate(index: Index, obs: &Observations) -> Vec<(Vec<u8>, Vec<Mark>, Answer)>
+    ensures { result ≡ specs.rows obs.now index }
+{
+    let mut out = Vec::new();
+    for (path, marks) in index {
+        let answer = decide(&path, obs, &marks);
+        out.push((path, marks, answer));
+    }
+    out
+}
+
+fn decide(path: &Vec<u8>, obs: &Observations, marks: &[Mark]) -> Answer
+    ensures { result ≡ specs.decide path.now obs.now marks.now }
+{
+    let g = group(marks);
+    if !g.touched {
+        return Answer::Untouched;
+    }
+    match evidence(obs, path) {
+        None => Answer::Unobserved,
+        Some(d) => resolve(path, obs, g, d, check(&roles(marks), d.disk)),
+    }
+}
+
+fn evidence(obs: &Observations, path: &Vec<u8>) -> Option<Seen>
+    ensures { result ≡ specs.evidence obs.now path.now }
+{
+    obs.get(path).copied()
+}
+
+fn eligible(g: Group, verdict: Verdict) -> bool
+    ensures { result ≡ specs.eligible g verdict }
+{
+    match verdict {
+        Verdict::Clear => true,
+        Verdict::Unowned => g.incoming.backup && g.old.owner == 0,
+        _ => false,
+    }
+}
+
+fn resolve(path: &Vec<u8>, obs: &Observations, g: Group, d: Seen, v: Verdict) -> Answer
+    ensures { result ≡ specs.resolve path.now obs.now g d v }
+{
+    if !eligible(g, v) {
+        return Answer::Conflict(v);
+    }
+    if g.auxiliary && g.direct {
+        return Answer::Overlap;
+    }
+    if g.directory > 0 && g.incoming.owner > 0 && g.directory != g.incoming.owner {
+        return Answer::DirectoryTransfer;
+    }
+    if !d.scope || (g.old.owner == 0 && g.incoming.owner == 0) {
+        return Answer::OwnershipOnly;
+    }
+
+    let policy = Policy { hold: g.hold, skip: d.skip };
+    let disk = observed(path, obs, g, d);
+    match judge(g.old, g.incoming, policy, disk) {
+        Some(c) => Answer::Decided(g.old, g.incoming, c),
+        None => Answer::Unknown,
+    }
+}
+
+fn bytes(seen: Option<Seen>) -> Option<usize>
+    ensures { result ≡ specs.bytes seen }
+{
+    match seen {
+        Some(d) => d.digest,
+        None => None,
+    }
+}
+
+fn family(active: Option<usize>, pending: Option<usize>, saved: Option<usize>) -> Option<Family>
+    ensures { result ≡ specs.family active pending saved }
+{
+    match (active, pending, saved) {
+        (Some(active), Some(pending), Some(saved)) => Some(Family { active, pending, saved, rotated: 0 }),
+        _ => None,
+    }
+}
+
+fn observed(path: &Vec<u8>, obs: &Observations, g: Group, d: Seen) -> Option<Family>
+    ensures { result ≡ specs.observed path.now obs.now g d }
+{
+    if !g.sides {
+        return family(d.digest, Some(0), Some(0));
+    }
+    let p = evidence(obs, &pending(path));
+    let s = evidence(obs, &saved(path));
+    family(d.digest, bytes(p), bytes(s))
+}
+
+fn account(g: Group, role: Role, kind: Kind, it: Item) -> Group
+    ensures { result ≡ specs.account g role kind it }
+{
+    match (role, kind) {
+        (Role::Retire, Kind::Leaf) => Group { old: it, direct: true, ..g },
+        (Role::Add, Kind::Leaf) => Group { incoming: it, direct: true, ..g },
+        (Role::Retire, Kind::Directory) => Group { directory: it.owner, direct: true, ..g },
+        (Role::Add, Kind::Directory) => Group { direct: true, ..g },
+        (_, Kind::Pending | Kind::Saved) => Group { auxiliary: true, ..g },
+        _ => g,
+    }
+}
+
+fn step(g: Group, m: Mark) -> Group
+    ensures { result ≡ specs.step g m }
+{
+    let c = m.claim;
+    let active = match c.role {
+        Role::Keep => false,
+        Role::Retire | Role::Add => true,
+    };
+    let updated = Group {
+        touched: g.touched || active,
+        hold: g.hold || (active && c.hold),
+        sides: g.sides || paths::beside(c),
+        ..g
+    };
+    account(updated, c.role, m.kind, c.item)
+}
+
+pub fn group(marks: &[Mark]) -> Group
+    ensures { result ≡ specs.group specs.empty marks.now }
+{
+    let vacant = Item { owner: 0, step: 0, backup: false, digest: 0 };
+    let mut g = Group {
+        old: vacant, incoming: vacant, directory: 0, touched: false,
+        hold: false, sides: false, auxiliary: false, direct: false,
+    };
+    for &mark in marks {
+        g = step(g, mark);
+    }
+    g
+}
+
+fn roles(marks: &[Mark]) -> Vec<Claim>
+    ensures { result ≡ specs.roles marks.now }
+{
+    let mut out = Vec::new();
+    for &mark in marks {
+        match (mark.claim.role, mark.kind) {
+            (Role::Keep, Kind::Leaf) => out.push(Claim::KeepFile),
+            (Role::Retire, Kind::Leaf) => out.push(Claim::RemoveFile),
+            (Role::Add, Kind::Leaf) => out.push(Claim::AddFile),
+            (Role::Keep, Kind::Directory) => out.push(Claim::KeepDirectory),
+            (Role::Retire, Kind::Directory) => out.push(Claim::RemoveDirectory),
+            (Role::Add, Kind::Directory) => out.push(Claim::AddDirectory),
+            (_, Kind::Pending | Kind::Saved) => {}
+        }
+    }
+    out
+}
