@@ -38,6 +38,7 @@ def main():
 
 def preflight(args):
     options = snapshot.settings(args)
+    print("Preview only. Recheck if targets, removals, file policy or contents change.")
     print(f"root {str(options.root)!r}  db {str(options.db)!r}  config {str(options.config)!r}")
     print(f"cache {', '.join(repr(str(p)) for p in options.caches)}")
     if (options.db / "db.lck").exists():
@@ -53,7 +54,7 @@ def preflight(args):
     if args.folder:
         if args.download:
             raise ValueError("--download requires a sync plan")
-        print("staged subset only, in filename order, no separate removals")
+        print("staged subset only, in filename order, no dependency check or separate removals")
         added = staged(args.folder, errors)
         removed = frozenset()
     else:
@@ -112,6 +113,8 @@ def synced(options, installed, stamp, download, errors):
         work = Path(folder)
         command, databases = snapshot.refresh(options, work, installed, stamp)
         selected = snapshot.targets(command, databases)
+        if not selected:
+            print("no targets printed for the refreshed snapshot")
         try:
             removed = snapshot.removals(command, installed, selected)
         except ERRORS as error:
@@ -132,7 +135,13 @@ def display(change, plan, answers, disk, errors):
         if isinstance(answer, Outcome):
             describe(path, answer, plan, disk[path], losses, notices, conflicts)
         elif answer in INCOMPLETE:
-            errors.append(f"{answer} {path!r} - check active file, defaults and side files")
+            errors.append(f"{answer} {path!r} - check file type, defaults and overlapping writes")
+            for suffix in (".pacnew", ".pacsave"):
+                side = path + suffix
+                if side in disk and disk[side].kind != "-":
+                    held = [m.owner for m in plan.rows[side] if m.role == "k"]
+                    owner = f"  owned by {', '.join(held)}" if held else ""
+                    notices.append(f"unknown  {side!r}{owner}  save a copy until checked")
         elif answer in CONFLICTS:
             names = sorted({m.owner for m in marks if answer != "TwoOwners" or m.role in "ka"})
             conflicts.append(f"{answer}  {', '.join(names)}  {path!r}")
@@ -150,8 +159,9 @@ def display(change, plan, answers, disk, errors):
 
     status = 2 if errors else 1 if losses or conflicts else 0
     label = ("clear", "review", "incomplete")[status]
+    count = "1 loss" if len(losses) == 1 else f"{len(losses)} losses"
     print(f"{label} - {len(change.add)} incoming, {len(change.remove)} retired, "
-          f"{len(disk)} paths observed, {len(losses)} losses")
+          f"{len(disk)} paths observed, {count}")
     return status
 
 
@@ -169,23 +179,32 @@ def describe(path, file, plan, seen, losses, notices, conflicts):
         if lost:
             losses.append(f"lost  {name!r}  {owners}  save a copy before upgrading")
 
+    for name, before, after in ((pending, file.pending, file.pacnew), (saved, file.saved, file.pacsave)):
+        if before != after:
+            for mark in plan.rows[name]:
+                if mark.role == "k":
+                    conflicts.append(f"side file replaced  {name!r}  owned by {mark.owner}")
+        elif before:
+            notices.append(f"safe  {name!r}  same bytes")
+
     if file.pending != file.pacnew:
         if file.pacnew:
             notices.append(f"kept beside  {path!r}  incoming at {pending!r}  {owners}")
-        if file.pending:
-            for mark in plan.rows[pending]:
-                if mark.role == "k":
-                    conflicts.append(f"side file replaced  {pending!r}  owned by {mark.owner}")
-    elif file.pending:
-        notices.append(f"safe  {pending!r}  unchanged")
+        if file.pending and not file.pending_lost:
+            action = "replaced" if file.pacnew else "removed"
+            notices.append(f"safe bytes  {pending!r}  {action}, contents retained or supplied by a package")
     if file.rotated:
         notices.append(f"kept beside  {saved!r}  moved to {saved + '.1'!r}")
-    elif file.saved:
-        notices.append(f"safe  {saved!r}  unchanged")
     if file.pacsave and (file.saved != file.pacsave or file.rotated):
         notices.append(f"kept beside  {path!r}  saved at {saved!r}  {owners}")
-    if file.active and file.active != file.original and file.active == file.final:
-        notices.append(f"safe  {path!r}  local bytes remain  {owners}")
+    if file.active and file.active != file.original and not file.active_lost:
+        if file.active == file.final:
+            notices.append(f"safe  {path!r}  local bytes remain  {owners}")
+        elif file.active != file.pacsave or (file.saved == file.pacsave and not file.rotated):
+            other = next((name for name, digest in ((pending, file.pacnew), (saved, file.pacsave),
+                          (saved + ".1", file.rotated)) if digest == file.active), None)
+            where = f"bytes remain at {other!r}" if other else "bytes supplied by a package"
+            notices.append(f"safe bytes  {path!r}  {where}  {owners}")
     if seen.skip and file.new:
         notices.append(f"NoExtract  {path!r}  {'retained' if file.final else 'absent after upgrade'}")
     elif file.new and not file.final:

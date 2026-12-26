@@ -57,13 +57,32 @@ class Upgrade(Fixture):
         self.old("zztwo", {"etc/x.pacnew": "theirs"})
         self.put("review", "x.pacnew")
         self.repo(self.new(extra=B))
-        self.compare(1, {"x": "new"}, "lost  'etc/x.pacnew'", "owned by zztwo", "1 losses")
+        self.compare(1, {"x": "new"}, "lost  'etc/x.pacnew'", "owned by zztwo", "1 loss")
 
     def test_plain_control(self):
         self.old()
         self.put("review", "x.pacnew")
         self.repo(self.new())
         self.compare(0, {"x": "new", "x.pacnew": "review"}, "safe  'etc/x.pacnew'")
+
+    def test_local_copy_survives(self):
+        self.old()
+        self.put("edit")
+        self.put("edit", "x.pacnew")
+        self.repo(self.new())
+        self.compare(0, {"x": "new", "x.pacnew": "edit"}, "bytes remain at 'etc/x.pacnew'")
+
+    def test_old_vendor_copy_removed(self):
+        self.old(extra=B)
+        self.put("old", "x.pacnew")
+        self.repo(self.new(extra=B))
+        self.compare(0, {"x": "new"}, "safe bytes  'etc/x.pacnew'  removed")
+
+    def test_unknown_still_names_pending(self):
+        self.old(mtree=False)
+        self.put("review", "x.pacnew")
+        self.repo(self.new(), policy="NoUpgrade = etc/x\n")
+        self.compare(2, {"x": "old", "x.pacnew": "new"}, "unknown  'etc/x.pacnew'")
 
     def test_newly_marked_backup(self):
         self.old()
