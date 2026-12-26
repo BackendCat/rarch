@@ -77,8 +77,8 @@ equal to one of the others, or different.
 
 | On the disk | After the upgrade | rarch says |
 | --- | --- | --- |
-| A link where the package has an ordinary file or a link | The package's file or link | `lost` |
-| A backup is a link to other contents, or to nothing | The link stays, and N is at P | `merge` |
+| A locally changed ordinary link | Replaced | `lost` |
+| A backup links to different contents | See extraction above | `stays` or `merge` |
 | A backup is a link to a file with the contents O or N | The link can become a plain file | `unknown` |
 | A link replaces an installed directory | The link goes. Ordinary files behind it can go too | `lost` for the link, `off` for surviving edits |
 | A link in place of a folder that only a new package has | pacman refuses | `refuse` |
