@@ -171,6 +171,7 @@ A small program decides the outcome for each file. It is written in [Rattle](htt
 - Changed modes and owners aren't reported, only contents and links.
 - A file that only root can read counts as edited if its size or date changed. Otherwise rarch can miss the edit. In a folder only root can open, pacman may overwrite a pending `.pacnew` without rarch listing it.
 - rarch trusts the package lists. It does not check package signatures or read through each archive to check for damage.
+- Each relative path may have at most 4,095 UTF-8 bytes and 64 components. Each `.MTREE` or installed file list may have up to 500,000 entries. To bound the work for parent folders, rarch counts the byte length plus 64 for each component of a path, summed over the list. Above 256 MiB it stops checking that package. Exceeding any limit gives status 2.
 - rarch was tested with pacman 7.1. It warns about other major or minor versions and can still return 0 without `--strict`.
 
 ## Compared to

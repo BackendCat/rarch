@@ -103,6 +103,38 @@ class Damaged(System):
         self.assertIn("no answer", errors.getvalue())
         self.assertEqual(len(errors.getvalue().splitlines()), 1)
 
+    def test_deep_path(self):
+        for path, reason in ((b"a/" * 100000 + b"x", "4095 bytes"), (b"a/" * 64 + b"x", "64 components"),
+                             (b"x" * 4094 + b"\\303\\251", "4095 bytes")):
+            with self.subTest(reason=reason):
+                archive = self.archive(b"./" + path + b" type=file\n")
+                # Check the reader first. Never expand an unchecked path into parent claims.
+                with self.assertRaisesRegex(ValueError, reason):
+                    heads.package(archive)
+                self.rarch(2, archive.parent)
+                lines = [s for s in self.errors.splitlines() if s.startswith("not checked: bad.pkg.tar:")]
+                self.assertEqual(len(lines), 1)
+                self.assertIn(reason, lines[0])
+                self.assertLess(len(lines[0]), 120)
+
+    def test_list_limits(self):
+        rows = b"./a/b type=file\n./x type=dir\n"
+        for limit, value in (("MAX_ENTRIES", 2), ("MAX_WORK", 2 * (3 + 64) + (1 + 64))):
+            with patch.object(records, limit, value):
+                self.assertEqual(len(records.mtree(gzip.compress(rows))), 2)
+                with self.assertRaises(ValueError):
+                    records.mtree(gzip.compress(rows + b"./z type=file\n"))
+        self.assertEqual(records.check("a/" * 63 + "x"), "a/" * 63 + "x")
+        self.assertEqual(records.check("x" * 4095), "x" * 4095)
+
+    def test_installed_path(self):
+        entry = self.db / "local/one-1-1"
+        entry.mkdir()
+        (entry / "desc").write_text("%NAME%\none\n\n%VERSION%\n1-1\n\n")
+        (entry / "files").write_text("%FILES%\n" + "a/" * 65 + "\n\n")
+        with self.assertRaisesRegex(ValueError, "64 components"):
+            records.local(self.db)
+
 
 class Fetch(System):
     def test_single_pass_and_reverse_order(self):

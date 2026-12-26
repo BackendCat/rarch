@@ -62,6 +62,7 @@ ordinary preview and the judge it shares with the hook.
 | A package that can't be read or fetched is named, and the status is 2. What was found stays in the answer | tests | `upgrade.py: test_damaged_and_missing_packages_hide_nothing` |
 | Invalid ALPM package names and full versions stop the check for that package. Messages escape control characters, including in the hook's JSON reply | tests | `heads.py: PackageText` |
 | A missing or empty link target gives status 2 without hiding losses in other archives. An unexpected exception during the preview also gives 2 | tests | `heads.py: test_link_without_target, test_unexpected_failure` |
+| Package paths longer than 4,095 bytes or deeper than 64 components give status 2 before parent expansion. The count and work limits in the README apply per list | tests | `heads.py: test_deep_path, test_installed_path, test_list_limits` |
 | Without package lists, with damaged ones, or while pacman works, there is no answer and status 2 | tests | `upgrade.py: test_no_list`, `test_damaged_lists_from_the_server`, `test_locked`; `judge.py: test_damaged_database` |
 | The tested cuts and bit changes give the same lists or an error | tests: each seventh cut, 300 changed bits | `judge.py: test_every_cut_and_many_flips` |
 | By default status 0 can include warnings about unreadable folders, scripts and pacman versions. No loss, disuse or refusal was reported | tests | `upgrade.py: test_folder_that_only_root_can_open`, `test_script`, `test_other_version_of_pacman` |

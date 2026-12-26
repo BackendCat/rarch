@@ -14,6 +14,7 @@ from .disk import SIDES, family, word
 from .plan import Change, JudgeFailure, judge
 
 ROWS = 6000
+BATCH_WORK = 32 << 20
 
 
 class Lists:
@@ -98,11 +99,16 @@ class Lists:
     def batches(self, change, limit=ROWS):
         rows = self.db.execute("select * from claims order by base, id, row")
         batch = []
+        work = 0
         for _, group in groupby(rows, lambda row: row[0]):
-            batch.extend(group)
-            if len(batch) >= limit:
+            # The judge expands even the implied directories. Keep a family together.
+            for row in group:
+                work += records.claim_work(row[0] + row[3])
+                batch.append(row)
+            if len(batch) >= limit or work >= BATCH_WORK:
                 yield self.part(change, batch), len(batch)
                 batch = []
+                work = 0
         if batch:
             yield self.part(change, batch), len(batch)
 

@@ -8,6 +8,10 @@ import zlib
 from .progress import quiet
 
 LIMIT = 256 << 20
+MAX_PATH = 4095
+MAX_PARTS = 64
+MAX_ENTRIES = 500_000
+MAX_WORK = 256 << 20
 NAME = re.compile(r"[a-zA-Z0-9@_+][a-zA-Z0-9@._+-]*")
 
 
@@ -44,9 +48,32 @@ class Package:
 
 def check(path):
     """A path relative to the root, without tricks, that fits on one line."""
+    if len(path) > MAX_PATH or len(path.encode()) > MAX_PATH:
+        raise ValueError(f"a package path exceeds {MAX_PATH} bytes")
+    if path.count("/") >= MAX_PARTS:
+        raise ValueError(f"a package path exceeds {MAX_PARTS} components")
     if any(part in ("", ".", "..") for part in path.split("/")) or not path.isprintable():
         raise ValueError(f"unusual path {path!r}")
     return path
+
+
+def claim_work(path):
+    # Each component can make a separate claim with a copy of the prefix.
+    return (len(path.encode()) + 64) * (path.count("/") + 1)
+
+
+class PathBudget:
+    def __init__(self):
+        self.count = self.work = 0
+
+    def take(self, path):
+        self.count += 1
+        if self.count > MAX_ENTRIES:
+            raise ValueError(f"a package list exceeds {MAX_ENTRIES} entries")
+        self.work += claim_work(check(path))
+        if self.work > MAX_WORK:
+            raise ValueError("a package list exceeds the 256 MiB limit for path expansion")
+        return path
 
 
 def sections(path):
@@ -78,8 +105,9 @@ def local(db: Path, progress=quiet, keep=lambda p: p) -> list[Package]:
         if entry.name != f"{name}-{version}" or name in packages:
             raise ValueError(f"{entry} doesn't fit its own name")
         files = tuple(lists.get("%FILES%", ()))
+        budget = PathBudget()
         for path in files:
-            check(path.removesuffix("/"))
+            budget.take(path.removesuffix("/"))
         backup = {}
         for line in lists.get("%BACKUP%", ()):
             path, _, digest = line.partition("\t")
@@ -105,15 +133,19 @@ def tree_and_tail(raw: bytes):
         raise ValueError("the .MTREE is cut short or too large")
 
     common, found = {}, {}
+    budget = PathBudget()
     for raw_line in BytesIO(text):
         line = raw_line.decode("utf-8").removesuffix("\n")
         name, _, rest = line.partition(" ")
         if name == "/set":
             common = dict(word.partition("=")[::2] for word in rest.split())
         elif name.startswith("./"):
+            # Even an octal escape takes at most four characters per byte.
+            if len(name) - 2 > 4 * MAX_PATH:
+                raise ValueError(f"a package path exceeds {MAX_PATH} bytes")
+            path = budget.take(plain(name[2:]))
             words = common | dict(word.partition("=")[::2] for word in rest.split())
             kind = words.get("type")
-            path = check(plain(name[2:]))
             if path in found:
                 raise ValueError(f"the .MTREE names {path!r} twice")
             link = None
