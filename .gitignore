@@ -1,5 +1,5 @@
 .cache/
+/rarchlib/judge
 bazel-*
-MODULE.bazel.lock
 __pycache__/
-/rarch-local/
+/MODULE.bazel.lock

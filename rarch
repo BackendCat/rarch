@@ -1,8 +1,8 @@
-#!/usr/bin/env -S python3 -B
+#!/usr/bin/env -S python3 -IB
 from pathlib import Path
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / "cli"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from rarchlib.command import main
 
 raise SystemExit(main())

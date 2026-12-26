@@ -1,196 +1,141 @@
-"""Transport per-owner entries and keyed observations to the Rattle judge."""
-from dataclasses import dataclass, field
+"""Hand the plan and what is on the disk to the judge, and read its answers."""
+from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
-from subprocess import run
-from typing import Iterable
+from subprocess import PIPE, run
 
-JUDGE = Path(__file__).resolve().parents[2] / ".cache/judge"
+from .records import Package
 
-
-@dataclass(frozen=True)
-class Package:
-    name: str
-    version: str
-    files: tuple[str, ...]
-    backup: dict[str, str] = field(default_factory=dict)
-    digest: str | None = None
-    replaces: tuple[str, ...] = ()
-    hashes: dict[str, str] = field(default_factory=dict)
-
-
-@dataclass(frozen=True)
-class Change:
-    installed: tuple[Package, ...]
-    remove: frozenset[str]
-    add: tuple[Package, ...]
-
-
-@dataclass(frozen=True, order=True)
-class Conflict:
-    path: str
-    reason: str
-    packages: tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class Mark:
-    role: str
-    owner: str
-    backup: bool
-
-
-@dataclass(frozen=True)
-class Projection:
-    entries: tuple[str, ...]
-    rows: dict[str, tuple[Mark, ...]]
-    content: frozenset[str]
-    names: dict[int, str]
-    digests: dict[str, int]
+JUDGE = Path(__file__).resolve().parent / "judge"
 
 
 @dataclass(frozen=True)
 class Observation:
     kind: str
-    digest: str | None = None
+    content: str | None = None
     skip: bool = False
 
 
 @dataclass(frozen=True)
 class Outcome:
+    """Numbers stand for contents, 0 for no file. The names follow Change in files/src/lib.rt."""
+    old_owner: int
     old: int
-    original: int
+    new_owner: int
     new: int
-    incoming: int
     active: int
     pending: int
     saved: int
-    final: int
-    pacnew: int
-    pacsave: int
-    rotated: int
+    active_after: int
+    pending_after: int
+    saved_after: int
+    rotated_after: int
     active_lost: int
     pending_lost: int
     saved_lost: int
 
 
-def identity(digests, digest):
-    if not digest or digest == "(null)":
-        return 0
-    return digests.setdefault(digest, len(digests) + 1)
+class Change:
+    """The installed packages, the names that go or are upgraded, and the packages that come, in pacman's order."""
+
+    def __init__(self, installed: list[Package], removed: frozenset[str], incoming: list[Package],
+                 holds=lambda path: False, skips=lambda path: False):
+        self.old = {p.name: p for p in installed}
+        self.new = {p.name: p for p in incoming}
+        if len(self.new) != len(incoming):
+            raise ValueError("a package comes twice")
+        self.retired = removed | (self.old.keys() & self.new.keys())
+        self.holds, self.skips = holds, skips
+        self.owner = {name: i for i, name in enumerate([*self.old, *(self.new.keys() - self.old.keys())], 1)}
+
+    def touching(self):
+        for name in self.retired:
+            yield self.old[name], "r"
+        for package in self.new.values():
+            yield package, "a"
+
+    @cached_property
+    def leaving(self):
+        return {f: name for name in self.retired for f in self.old[name].files if not f.endswith("/")}
+
+    @cached_property
+    def leaving_folders(self):
+        return {f[:-1] for name in self.retired for f in self.old[name].files if f.endswith("/")}
+
+    @cached_property
+    def coming(self):
+        return {f: p.name for p in self.new.values() for f in p.files if not f.endswith("/")}
+
+    @cached_property
+    def leaves(self):
+        """All files whose bytes matter. The judge asks for these again, and says so if one is missing."""
+        found = {}
+        for path in [*self.leaving, *self.coming]:
+            for name in (path, path + ".pacnew", path + ".pacsave"):
+                found[name] = None
+            if path in self.leaving and path in self.old[self.leaving[path]].backup:
+                found[path + ".pacsave.1"] = None
+        return found
+
+    @cached_property
+    def paths(self):
+        """The leaves and all folders above them or named by a package."""
+        folders = set()
+        for package, _ in self.touching():
+            for path in package.files:
+                folder = path[:-1] if path.endswith("/") else path.rpartition("/")[0]
+                while folder and folder not in folders:
+                    folders.add(folder)
+                    folder = folder.rpartition("/")[0]
+        return {**self.leaves, **dict.fromkeys(folders)}
+
+    def installed_default(self, path):
+        """The .MTREE's line and the MD5 that pacman recorded for a backup."""
+        package = self.old.get(self.leaving.get(path))
+        return (package.defaults.get(path), package.backup.get(path)) if package else (None, None)
+
+    def backup(self, path):
+        return any(path in packages[owners[path]].backup
+                   for owners, packages in ((self.leaving, self.old), (self.coming, self.new)) if path in owners)
 
 
-def project(change: Change, hold=lambda path: False) -> Projection:
-    steps = {p.name: i for i, p in enumerate(change.add, 1)}
-    kept = {p.name for p in change.installed} - change.remove
-    if kept.intersection(steps):
-        raise ValueError("old package still present")
+def judge(change: Change, disk: dict[str, Observation], word) -> dict[str, str | Outcome]:
+    numbers = {"": 0}
 
-    owners = {}
-    digests = {}
-    entries = []
-    for package, role in packages(change):
-        owner = owners.setdefault(package.name, len(owners) + 1)
-        step = steps.get(package.name, 0)
-        for entry in package.files:
-            path = entry.removesuffix("/")
-            validate(path)
-            backup = path in package.backup
-            digest = package.backup.get(path, package.hashes.get(path))
-            key = identity(digests, digest)
-            directory = int(entry.endswith("/"))
-            held = int(role != "k" and not directory and hold(path))
-            entries.append(f"+{role} {owner} {step} {int(backup)} {key} {directory} {held}\t{path}")
+    def number(content):
+        return numbers.setdefault(content, len(numbers)) if content else 0
 
-    names = {index: name for name, index in owners.items()}
-    rows = {}
-    content = set()
-    for path, labels in keyed(judge([*entries, "?"])).items():
-        read, *claims = labels.split()
-        if not claims or read not in ("+", "-"):
-            raise ValueError(f"bad observation request at {path!r}")
-        if read == "+":
-            content.add(path)
-        marks = set()
-        for label in claims:
-            owner = names.get(int(label[1:].removesuffix("*")))
-            if owner is None or label[0] not in "karKARpst":
-                raise ValueError(f"bad claim at {path!r}")
-            marks.add(Mark(label[0], owner, label.endswith("*")))
-        rows[path] = tuple(sorted(marks, key=lambda m: (m.role, m.owner, m.backup)))
-    return Projection(tuple(entries), rows, frozenset(content), names, digests)
-
-
-def keyed(lines):
-    records = {}
-    for line in lines:
-        value, tab, path = line.partition("\t")
-        if not tab or path in records:
-            raise ValueError(f"malformed or repeated judge row {line!r}")
-        validate(path)
-        records[path] = value
-    return records
-
-
-def review(plan: Projection, disk: dict[str, Observation]) -> dict[str, str | Outcome]:
-    lines = list(plan.entries)
-    for path, obs in disk.items():
-        validate(path)
-        digest = "?" if obs.digest is None else identity(plan.digests, obs.digest)
-        lines.append(f":{obs.kind} {digest} {int(obs.skip)}\t{path}")
-    answers = keyed(judge([*lines, "="]))
-    if answers.keys() != plan.rows.keys():
-        raise ValueError("judge paths changed between observation and review")
-
-    outcomes = {}
-    for path, answer in answers.items():
-        if answer.startswith("Files "):
-            values = answer.split()[1:]
-            if len(values) != 14:
-                raise ValueError(f"bad file answer at {path!r}")
-            outcomes[path] = Outcome(*map(int, values))
-        else:
-            outcomes[path] = answer
-    return outcomes
-
-
-def packages(change: Change):
-    for group, added in ((change.installed, False), (change.add, True)):
-        names = set()
-        for package in group:
-            if package.name in names:
-                raise ValueError(f"duplicate package {package.name}")
-            names.add(package.name)
-            yield package, "a" if added else ("r" if package.name in change.remove else "k")
-        if not added and change.remove - names:
-            raise ValueError(f"unknown removal {sorted(change.remove - names)}")
-
-
-def validate(path: str) -> None:
-    if any(part in ("", ".", "..") for part in path.split("/")) or not path.isprintable():
-        raise ValueError(f"path escapes or aliases the root {path!r}")
-
-
-def judge(lines: Iterable[str]) -> list[str]:
-    request = "".join(line + "\n" for line in lines)
-    reply = run([JUDGE], input=request, capture_output=True, text=True, timeout=120, check=True)
-    return reply.stdout.splitlines()
-
-
-def transitions(change: Change) -> list[Conflict]:
-    old = {package.name: package for package in change.installed}
-    pairs = sorted((package.name, package) for package in change.add if package.name in old)
+    steps = {name: i for i, name in enumerate(change.new, 1)}
     lines = []
-    for name, package in pairs:
-        previous = old[name]
-        identity = "?"
-        if previous.digest and package.digest:
-            identity = "=" if previous.digest == package.digest else "#"
-        if sorted(previous.files) != sorted(package.files):
-            identity = "#"
-        lines.append(f"!{identity} {package.version} {previous.version}")
 
-    issues = []
-    for (name, package), answer in zip(pairs, judge(lines), strict=True):
-        if answer not in ("Upgrade", "Identical"):
-            issues.append(Conflict(f"{old[name].version} -> {package.version}", answer, (name,)))
-    return issues
+    def tell(package, role):
+        owner, step = change.owner[package.name], steps.get(package.name, 0)
+        for path in package.files:
+            folder = path.endswith("/")
+            path = path.removesuffix("/")
+            content = 0 if folder else number(word(package.defaults.get(path), package.backup.get(path)))
+            hold = int(role != "k" and not folder and change.holds(path))
+            lines.append(f"+{role} {owner} {step} {int(path in package.backup)} {content} {int(folder)} {hold}\t{path}")
+
+    for package in change.old.values():
+        tell(package, "r" if package.name in change.retired else "k")
+    for package in change.new.values():
+        tell(package, "a")
+    for path, seen in disk.items():
+        content = "?" if seen.content is None else number(seen.content)
+        lines.append(f":{seen.kind} {content} {int(seen.skip)}\t{path}")
+    lines.append(".\n")
+
+    reply = run([JUDGE], input="\n".join(lines).encode(), stdout=PIPE, stderr=PIPE, timeout=300)
+    if reply.returncode:
+        raise ValueError(f"the judge stopped: {reply.stderr.decode(errors='replace').strip()[-300:]}")
+    *rows, end, _ = [*reply.stdout.decode().split("\n")] if reply.stdout else ("", "")
+    if end != ".":
+        raise ValueError("the judge's answer is cut short")
+    answers = {}
+    for row in rows:
+        answer, _, path = row.partition("\t")
+        if path in answers:
+            raise ValueError(f"two answers for {path!r}")
+        answers[path] = Outcome(*map(int, answer.split()[1:])) if answer.startswith("Files ") else answer
+    return answers

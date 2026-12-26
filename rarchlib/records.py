@@ -1,0 +1,115 @@
+"""What pacman wrote down: the installed packages, and the lists inside a package."""
+from dataclasses import dataclass, field
+from pathlib import Path
+import re
+import zlib
+
+LIMIT = 256 << 20
+
+
+@dataclass(frozen=True)
+class Default:
+    """One line of an .MTREE: the file as the package ships it."""
+    folder: bool = False
+    link: str | None = None
+    sha256: str | None = None
+    md5: str | None = None
+    size: int = -1
+    time: int = -1
+
+
+@dataclass
+class Package:
+    name: str
+    version: str
+    files: tuple[str, ...]
+    backup: dict[str, str | None] = field(default_factory=dict)
+    defaults: dict[str, Default] = field(default_factory=dict)
+    script: bool = False
+
+
+def check(path):
+    """A path relative to the root, without tricks, that fits on one line."""
+    if any(part in ("", ".", "..") for part in path.split("/")) or not path.isprintable():
+        raise ValueError(f"unusual path {path!r}")
+    return path
+
+
+def sections(path):
+    fields = {}
+    for block in path.read_text(encoding="utf-8").split("\n\n"):
+        header, *values = block.strip("\n").split("\n")
+        if header:
+            if not re.fullmatch("%[A-Z0-9_]+%", header) or header in fields:
+                raise ValueError(f"{path} is damaged at {header[:60]!r}")
+            fields[header] = values
+    return fields
+
+
+def local(db: Path) -> list[Package]:
+    """The installed packages. An unknown section is skipped, a missing one is an error."""
+    folder = db / "local"
+    if (folder / "ALPM_DB_VERSION").read_text().strip() != "9":
+        raise ValueError(f"{folder} has a version other than 9")
+    packages = {}
+    for entry in sorted(folder.iterdir()):
+        if entry.name == "ALPM_DB_VERSION":
+            continue
+        about, lists = sections(entry / "desc"), sections(entry / "files")
+        try:
+            (name,), (version,) = about["%NAME%"], about["%VERSION%"]
+        except (KeyError, ValueError):
+            raise ValueError(f"{entry / 'desc'} has no name or version") from None
+        if entry.name != f"{name}-{version}" or name in packages:
+            raise ValueError(f"{entry} doesn't fit its own name")
+        files = tuple(lists.get("%FILES%", ()))
+        for path in files:
+            check(path.removesuffix("/"))
+        backup = {}
+        for line in lists.get("%BACKUP%", ()):
+            path, _, digest = line.partition("\t")
+            backup[path] = digest if re.fullmatch("[0-9a-f]{32}", digest) else None
+        packages[name] = Package(name, version, files, backup)
+    return list(packages.values())
+
+
+def installed_defaults(db: Path, package: Package) -> dict[str, Default]:
+    path = db / "local" / f"{package.name}-{package.version}" / "mtree"
+    return mtree(path.read_bytes()) if path.exists() else {}
+
+
+def mtree(raw: bytes) -> dict[str, Default]:
+    engine = zlib.decompressobj(wbits=31)
+    text = engine.decompress(raw, LIMIT)
+    if not engine.eof:
+        raise ValueError("the .MTREE is cut short or too large")
+
+    common, found = {}, {}
+    for line in text.decode("utf-8").split("\n"):
+        name, _, rest = line.partition(" ")
+        if name == "/set":
+            common = dict(word.partition("=")[::2] for word in rest.split())
+        elif name.startswith("./"):
+            words = common | dict(word.partition("=")[::2] for word in rest.split())
+            kind = words.get("type")
+            path = check(plain(name[2:]))
+            if path in found:
+                raise ValueError(f"the .MTREE names {path!r} twice")
+            found[path] = Default(
+                folder=kind == "dir",
+                link=plain(words["link"]) if kind == "link" else None,
+                sha256=words.get("sha256digest"),
+                md5=words.get("md5digest"),
+                size=int(words.get("size", -1)),
+                time=int(words.get("time", "-1").partition(".")[0]),
+            )
+        elif name and not name.startswith("#"):
+            raise ValueError(f"unknown line {line[:60]!r} in an .MTREE")
+    return found
+
+
+def plain(word):
+    """bsdtar writes a space, a backslash and each byte outside ASCII as \\ooo."""
+    if "\\" not in word:
+        return word
+    return re.sub(rb"\\([0-3][0-7]{2})", lambda m: bytes([int(m[1], 8)]), word.encode()).decode("utf-8")

@@ -1,0 +1,116 @@
+"""Say what the judge found, the worst first."""
+from collections import defaultdict
+import datetime
+import shlex
+import sys
+
+from .plan import Outcome
+
+WORDS = ("lost", "off", "refuse", "unknown", "back", "merge", "stays")
+REASONS = {
+    "TwoOwners": "two packages have this file",
+    "FileAndDirectory": "a file for one package, a folder for another",
+    "Unowned": "it exists and belongs to no package",
+    "DirectoryTransfer": "a folder of one package becomes a file of another",
+    "Overlap": "more than one package writes here",
+    "Unknown": "a link, a folder or an odd file where the package has a plain one",
+}
+SHOWN = 10
+
+
+def tell(root, change, answers, disk, troubles, notes, everything, received, seconds):
+    lines = defaultdict(list)
+    unseen = defaultdict(int)
+    for path, found in answers.items():
+        if isinstance(found, Outcome):
+            for kind, name, text in judged(path, found, change):
+                if path in disk.guessed and kind != "back":
+                    text += " (only root can read it, taken as edited since its size or date changed)"
+                lines[kind].append((name, text))
+        elif found == "Unobserved":
+            if path in change.leaves and not stays(path, change):
+                unseen[path.rpartition("/")[0]] += 1
+        elif found in ("Overlap", "Unknown"):
+            if found == "Overlap" or path.rpartition("/")[0] not in disk.closed:
+                lines["unknown"].append((path, REASONS[found]))
+        elif found != "OwnershipOnly":
+            lines["refuse"].append((path, f"{REASONS.get(found, found)}: {', '.join(owners(path, change))}"))
+    for folder, count in unseen.items():
+        lines["unknown"].append((folder, f"only root can look into it, {count} names to check"))
+
+    base = str(root).rstrip("/") + "/"
+    edits = sum(len(lines[kind]) for kind in ("lost", "off", "merge", "stays"))
+    print(f"{len(change.new)} packages to upgrade. They touch {edits} of your edits: {len(lines['lost'])} lost, "
+          f"{len(lines['off'])} put out of use, {len(lines['merge'])} to merge, {len(lines['stays'])} unchanged.")
+    for kind in WORDS:
+        if kind == "stays" and not everything:
+            continue
+        rows = sorted(lines[kind])
+        limit = len(rows) if everything or kind in ("lost", "off") else SHOWN
+        for path, text in rows[:limit]:
+            print(f"{kind:<8}{shown(base + path)}  {text}")
+        if len(rows) > limit:
+            print(f"{kind:<8}and {len(rows) - limit} more, see --all")
+    if lines["lost"]:
+        folder = f"~/before-{datetime.date.today()}"
+        files = " ".join(shlex.quote(base + path) for path, _ in sorted(lines["lost"]))
+        print(f"Keep a copy first: mkdir -p {folder} && cp -a --parents -t {folder} {files}")
+
+    for note in notes:
+        print(f"pacman: {note}", file=sys.stderr)
+    for trouble in troubles[:SHOWN]:
+        print(f"not checked: {trouble}", file=sys.stderr)
+    if len(troubles) > SHOWN:
+        print(f"not checked: and {len(troubles) - SHOWN} more packages", file=sys.stderr)
+    print(f"Took {seconds:.0f} s, fetched {received / 1e6:.1f} MB of package lists, changed nothing here.", file=sys.stderr)
+    if troubles or lines["unknown"]:
+        return 2
+    return 1 if lines["lost"] or lines["off"] or lines["refuse"] else 0
+
+
+def judged(path, o, change):
+    old, new = change.leaving.get(path), change.coming.get(path)
+    incoming = f"{new} {change.new[new].version}" if new else ""
+    package = incoming or (f"{old} {change.new[old].version}" if old in change.new else f"{old} (removed)")
+    without = f"{package} has its own" if new else f"{package} has no such file"
+    leaf = path.rpartition("/")[2]
+    edited = o.active and o.active not in (o.old, o.new)
+
+    if o.active_lost:
+        yield "lost", path, f"{incoming} replaces it" if new else f"{without}, and pacman deletes it"
+    elif edited and o.active_after == o.active:
+        if o.pending_after and o.pending_after != o.pending:
+            yield "merge", path, f"{package} puts its default in {leaf}.pacnew"
+        else:
+            yield "stays", path, package
+    elif edited:
+        yield "off", path, f"{without}, yours goes to {leaf}.pacsave"
+    elif not o.active and o.old and o.active_after:
+        yield "back", path, f"you deleted it, {incoming} brings it back"
+    if o.pending_lost:
+        yield "lost", path + ".pacnew", f"{package} {'replaces' if o.pending_after else 'deletes'} it, with your changes in it"
+    if o.saved_lost:
+        yield "lost", path + ".pacsave", f"{package} replaces it"
+
+
+def stays(path, change):
+    """Theorem backup_stays: the same package marks it as a backup before and after, so an edit stays in place."""
+    for end in (".pacnew", ".pacsave", ".pacsave.1", ""):
+        base = path.removesuffix(end)
+        old, new = change.leaving.get(base), change.coming.get(base)
+        if old and old == new:
+            return base in change.old[old].backup and base in change.new[new].backup
+    return False
+
+
+def owners(path, change):
+    found = []
+    for name in change.owner:
+        versions = [p for p in (change.old.get(name), change.new.get(name)) if p]
+        if any(f.rstrip("/") == path or f.startswith(path + "/") for p in versions for f in p.files):
+            found.append(name)
+    return found[:4]
+
+
+def shown(path):
+    return path if path.isprintable() and " " not in path else shlex.quote(path)
