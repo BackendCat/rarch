@@ -83,11 +83,12 @@ def check(args, work, progress):
                     if (w := word(d, p.backup.get(path))) and w.startswith("md5 ")}
     seen = {path: found for path in progress.items("Checking paths", change.paths) if (found := disk.look(path, change)) is not None}
     progress.show("Judging paths", 0, len(seen))
-    answers = judge(change, seen, word)
+    report = answer.Report()
+    report.collect(change, judge(change, seen, word), disk)
     if pacman.stamp(options.db) != before:
         troubles.append("pacman changed the installed packages during the check, run rarch again")
     progress.clear()
-    return answer.tell(options.root, change, answers, disk, troubles, notes, args.all, received, time.monotonic() - start)
+    return answer.tell(options.root, change, report, disk, troubles, notes, args.all, received, time.monotonic() - start)
 
 
 def staged(folder, progress):

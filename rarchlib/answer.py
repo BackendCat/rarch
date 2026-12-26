@@ -17,32 +17,44 @@ REASONS = {
 SHOWN = 10
 
 
-def tell(root, change, answers, disk, troubles, notes, everything, received, seconds):
-    lines = defaultdict(list)
-    unseen = defaultdict(int)
-    hidden = 0
-    for path, found in answers.items():
-        if isinstance(found, Outcome):
-            for kind, name, text in judged(path, found, change):
-                behind = next((link for link in disk.links if path.startswith(link + "/")), None)
-                if behind and kind in ("merge", "stays"):
-                    kind, text = "off", f"it stays behind the link {shown('/' + behind)}, which goes away"
-                if path in disk.guessed and kind != "back":
-                    text += " (only root can read it, taken as edited since its size or date changed)"
-                lines[kind].append((name, text))
-        elif found == "Unobserved":
-            if path in change.leaves and not stays(path, change):
-                unseen[path.rpartition("/")[0]] += 1
-            hidden += path in change.leaving and stays(path, change)
-        elif found in ("Overlap", "Unknown"):
-            if found == "Overlap" or path.rpartition("/")[0] not in disk.closed:
-                lines["unknown"].append((path, REASONS.get(found) or doubt(path, change)))
-        elif found != "OwnershipOnly":
-            lines["refuse"].append((path, f"{REASONS.get(found, found)}: {', '.join(owners(path, change))}"))
-    for path, target in disk.links.items():
-        then = "puts a folder in its place" if path in change.coming_folders else "deletes it"
-        lines["lost"].append((path, f"your link to {shown(target)}, pacman {then}"))
-    for folder, count in unseen.items():
+class Report:
+    """Keep the lines we have to print, even when the judge answers in several batches."""
+
+    def __init__(self):
+        self.lines = defaultdict(list)
+        self.unseen = defaultdict(int)
+        self.hidden = 0
+
+    def collect(self, change, answers, disk):
+        lines = self.lines
+        for path, found in answers.items():
+            if isinstance(found, Outcome):
+                for kind, name, text in judged(path, found, change):
+                    behind = next((link for link in disk.links if path.startswith(link + "/")), None)
+                    if behind and kind in ("merge", "stays"):
+                        kind, text = "off", f"it stays behind the link {shown('/' + behind)}, which goes away"
+                    if path in disk.guessed and kind != "back":
+                        text += " (only root can read it, taken as edited since its size or date changed)"
+                    lines[kind].append((name, text))
+            elif found == "Unobserved":
+                if path in change.leaves and not stays(path, change):
+                    self.unseen[path.rpartition("/")[0]] += 1
+                self.hidden += path in change.leaving and stays(path, change)
+            elif found in ("Overlap", "Unknown"):
+                if found == "Overlap" or path.rpartition("/")[0] not in disk.closed:
+                    lines["unknown"].append((path, REASONS.get(found) or doubt(path, change)))
+            elif found != "OwnershipOnly":
+                lines["refuse"].append((path, f"{REASONS.get(found, found)}: {', '.join(owners(path, change))}"))
+
+        for path in answers.keys() & disk.links.keys():
+            target = disk.links[path]
+            then = "puts a folder in its place" if path in change.coming_folders else "deletes it"
+            lines["lost"].append((path, f"your link to {shown(target)}, pacman {then}"))
+
+
+def tell(root, change, report, disk, troubles, notes, everything, received, seconds):
+    lines, hidden = report.lines, report.hidden
+    for folder, count in report.unseen.items():
         lines["unknown"].append((folder, f"only root can look into it, {count} names to check"))
 
     base = str(root).rstrip("/") + "/"
