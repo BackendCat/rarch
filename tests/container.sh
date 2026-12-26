@@ -3,6 +3,9 @@
 set -euo pipefail
 pacman -Syu --noconfirm --needed python fakeroot bubblewrap curl zstd
 useradd -m tester
+# The image of Arch has lost the rights of these two files, which tests/live.sh needs.
+setcap cap_setuid=ep /usr/bin/newuidmap
+setcap cap_setgid=ep /usr/bin/newgidmap
 grep -q '^tester:' /etc/subuid || usermod --add-subuids 100000-165535 --add-subgids 100000-165535 tester
 cp -r /rarch /home/tester/rarch
 chown -R tester: /home/tester/rarch
