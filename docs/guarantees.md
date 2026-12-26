@@ -97,9 +97,9 @@ pacman alone wrote them. See `upgrade.py: test_untouched_default_outlives_two_pa
 
 - **AnTT, Rattle's compiler and library**, and that `files/specs/Lib.antt` says what [the table](files.md) says. The same table is written a third time in `outcomes.py`.
 - **pacman's text.** The plan comes from `pacman -Su --print` and the question before the start. A plan it cannot parse stops the check. A change of meaning with the same text can go unnoticed. Versions outside 7.1 get a warning.
-- **makepkg.** The lists stand at the start of a package, and `.MTREE` has the SHA-256 of each file. A package made in another way isn't checked, and is named.
+- **Package layout.** Lists must come first, with SHA-256 in `.MTREE`. The builder can vary.
 - **The servers.** The start of a package isn't signed by itself. A server that lies in it can hide a loss or invent one, and can't change the computer.
-- **SHA-256**, and MD5 for packages installed long ago.
+- **SHA-256** and pacman's MD5 backup records.
 
 ## What we do not promise
 
