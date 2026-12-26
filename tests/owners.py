@@ -1,6 +1,6 @@
 from itertools import permutations, product
 from unittest import TestCase, main
-from rarchlib.plan import Change, Conflict, Package, conflicts, judge, project
+from rarchlib.plan import Change, Checked, Conflict, Package, conflicts, judge, project, review
 
 
 def package(name, *files):
@@ -31,6 +31,17 @@ class Owners(TestCase):
         for path in ("../x", "/x", "a/./x", "a//x", "a/../x", "a\0x", "x\n"):
             with self.assertRaisesRegex(ValueError, "path escapes"):
                 project(Change((), frozenset(), (package("bad", path),)))
+
+    def test_final_plan(self):
+        old = package("before", "bin/tool")
+        replacement = package("after", "bin/tool")
+        other = package("kept", "bin/other")
+        expected = Checked((replacement, other), ("before",))
+        for installed in permutations((old, other)):
+            change = Change(installed, frozenset(["before"]), (replacement,))
+            self.assertEqual(review(change, {"bin": "D", "bin/tool": "f"}), expected)
+            with self.assertRaisesRegex(ValueError, "missing disk observation"):
+                review(change, {"bin": "D"})
 
     def test_all_short_rows(self):
         rows = ["".join(row) for n in range(5) for row in product("kKrRaA", repeat=n)]

@@ -15,6 +15,7 @@ class Package:
     files: tuple[str, ...]
     backup: dict[str, str] = field(default_factory=dict)
     digest: str | None = None
+    replaces: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -31,38 +32,72 @@ class Conflict:
     packages: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class Checked:
+    final: tuple[Package, ...]
+    retired: tuple[str, ...]
+
+
+def review(change: Change, disk: dict[str, str]) -> Checked | tuple[Conflict, ...]:
+    rows = project(change)
+    for path, claims in rows.items():
+        if affected(claims) and path not in disk:
+            raise ValueError(f"missing disk observation for {path!r}")
+    problems = transitions(change) + conflicts(change, rows, disk)
+    if problems:
+        return tuple(sorted(problems))
+
+    kept = [p for p in change.installed if p.name not in change.remove]
+    final = sorted([*kept, *change.add], key=lambda p: p.name)
+    return Checked(tuple(final), tuple(sorted(change.remove)))
+
+
+def affected(claims: str) -> bool:
+    return any(role in claims for role in "arAR")
+
+
 def project(change: Change) -> dict[str, str]:
+    kept = {p.name for p in change.installed} - change.remove
+    for package in change.add:
+        if package.name in kept:
+            raise ValueError(f"old package still present {package.name}")
     rows = {}
-    for packages, added in ((change.installed, False), (change.add, True)):
+    for package, role in packages(change):
+        for path, claim in contributions(package, role):
+            rows[path] = rows.get(path, "") + claim
+    return rows
+
+
+def packages(change: Change):
+    for group, added in ((change.installed, False), (change.add, True)):
         names = set()
-        for package in packages:
+        for package in group:
             if package.name in names:
                 raise ValueError(f"duplicate package {package.name}")
             names.add(package.name)
-            removed = not added and package.name in change.remove
-            role = "a" if added else ("r" if removed else "k")
-
-            folders = set()
-            for entry in package.files:
-                path = entry.removesuffix("/")
-                validate(path)
-                if entry.endswith("/"):
-                    folders.add(path)
-                else:
-                    rows[path] = rows.get(path, "") + role
-
-                if not removed:
-                    while "/" in path:
-                        path = path.rsplit("/", 1)[0]
-                        if path in folders:
-                            break
-                        folders.add(path)
-
-            for path in folders:
-                rows[path] = rows.get(path, "") + role.upper()
+            yield package, "a" if added else ("r" if package.name in change.remove else "k")
         if not added and change.remove - names:
             raise ValueError(f"unknown removal {sorted(change.remove - names)}")
-    return rows
+
+
+def contributions(package: Package, role: str):
+    folders = set()
+    for entry in package.files:
+        path = entry.removesuffix("/")
+        validate(path)
+        if entry.endswith("/"):
+            folders.add(path)
+        else:
+            yield path, role
+
+        if role != "r":
+            while "/" in path:
+                path = path.rsplit("/", 1)[0]
+                if path in folders:
+                    break
+                folders.add(path)
+    for path in folders:
+        yield path, role.upper()
 
 
 def validate(path: str) -> None:
@@ -77,24 +112,29 @@ def judge(lines: Iterable[str]) -> list[str]:
 
 
 def conflicts(change: Change, rows: dict[str, str], disk: dict[str, str]) -> list[Conflict]:
-    issues = []
+    rejected = {}
     paths = sorted(rows)
     for offset in range(0, len(paths), 16384):
         batch = paths[offset:offset + 16384]
         answers = judge("@" + disk.get(path, "-") + rows[path] for path in batch)
         for path, reason in zip(batch, answers, strict=True):
             if reason != CLEAR:
-                names = claimants(change, path)
-                issues.append(Conflict(path, reason, names))
-    return issues
+                rejected[path] = reason
+    if not rejected:
+        return []
 
-
-def claimants(change: Change, path: str) -> tuple[str, ...]:
-    prefix = path + "/"
-    return tuple(sorted({
-        package.name for package in (*change.installed, *change.add)
-        if any(entry == path or entry.startswith(prefix) for entry in package.files)
-    }))
+    names = {path: set() for path in rejected}
+    for package, role in packages(change):
+        for path, claim in contributions(package, role):
+            if path not in rejected:
+                continue
+            if rejected[path] == "TwoOwners" and claim not in ("k", "a"):
+                continue
+            names[path].add(package.name)
+        for path in package.backup:
+            if rejected.get(path) == "Configuration":
+                names[path].add(package.name)
+    return [Conflict(path, reason, tuple(sorted(names[path]))) for path, reason in rejected.items()]
 
 
 def transitions(change: Change) -> list[Conflict]:

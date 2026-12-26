@@ -42,7 +42,7 @@ def local(db: Path) -> tuple[Package, ...]:
         if entry.is_symlink() or not entry.is_dir():
             raise ValueError(f"unexpected local database entry {entry.name!r}")
         for child in entry.iterdir():
-            if child.name not in ("desc", "files", "mtree", "install", "changelog") or child.is_symlink():
+            if child.name not in ("desc", "files", "mtree", "install", "changelog") or child.is_symlink() or not child.is_file():
                 raise ValueError(f"unsupported database member {child.name!r}")
         fields = sections(read(entry / "desc"), LOCAL)
         name, version = identity(fields, entry.name)
@@ -122,11 +122,16 @@ def package(path: Path, expected: Record | None = None) -> Package:
             expected.name, expected.version, expected.arch, expected.size, expected.digest):
         raise ValueError(f"archive differs from sync record for {expected.name}")
     files = tuple(item for item in members if item not in (".PKGINFO", ".MTREE", ".BUILDINFO"))
+    if len(set(info.get("backup", ()))) != len(info.get("backup", ())):
+        raise ValueError(f"duplicate backup in {name}")
     for backup in info.get("backup", ()):
         validate(backup)
         if backup not in files:
             raise ValueError(f"missing backup file {backup!r}")
-    return Package(name, version, files, digest=digest)
+    replaces = tuple(info.get("replaces", ()))
+    if expected and sorted(replaces) != sorted(expected.replaces):
+        raise ValueError(f"replacement list differs from sync record for {name}")
+    return Package(name, version, files, digest=digest, replaces=replaces)
 
 
 def sections(raw, allowed):
@@ -169,7 +174,8 @@ def identity(fields, directory):
 
 
 def validate_identity(name, version):
-    if not NAME.fullmatch(name) or not VERSION.fullmatch(version) or not version.isascii() or not version.isprintable():
+    if (not NAME.fullmatch(name) or not VERSION.fullmatch(version)
+            or not version.isascii() or not version.isprintable() or len(version) > 1024):
         raise ValueError(f"invalid package identity {name!r} {version!r}")
 
 

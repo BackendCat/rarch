@@ -7,7 +7,7 @@ from Rattle.owners.types.Claim use KeepFile, KeepDirectory, RemoveFile, RemoveDi
 from Rattle.owners.types.Disk use Missing, File, EmptyDirectory, NonemptyDirectory, Changed, Outside
 from Rattle.owners.types.Verdict use Clear
 from Rattle.owners.specs use check, decide, Safe, count, tag
-from RattleGenerated.Prelude use List, [], cond, eqb, refl, ℕ, ◌+◌, ◌∷◌, ◌≡◌
+from RattleGenerated.Prelude use List, [], ◌++◌, cond, eqb, refl, ℕ, ◌+◌, ◌∷◌, ◌≡◌
 from std.List use Perm, foldr
 use std.List.Perm as perm
 from native.Nat use ℕ_set
@@ -65,3 +65,40 @@ pub plan_complete : (plan : Path → List Claim) (disk : Path → Disk) → Safe
 plan_complete plan disk safe p = complete (disk p)
   (count KeepFile (plan p)) (count AddFile (plan p)) (count RemoveFile (plan p))
   (count KeepDirectory (plan p)) (count AddDirectory (plan p)) (count RemoveDirectory (plan p)) (safe p)
+
+-- A package contributes all its claims at a path as one block. In
+-- particular a file and a descendant in one package must both survive.
+
+abbrev pub Package : Type 0
+Package = Path → List Claim
+
+abbrev pub project : List Package → Path → List Claim
+project [] _ = []
+project (pkg ∷ rest) path = pkg path ++ project rest path
+
+joined : (k : Claim) (xs ys : List Claim) → count k (xs ++ ys) ≡ count k xs + count k ys
+joined k [] ys = omega
+joined k (x ∷ xs) ys = omega (joined k xs ys)
+
+abbrev contribute : Claim → Path → Package → ℕ → ℕ
+contribute k path pkg n = count k (pkg path) + n
+
+package_sum : (k : Claim) (path : Path) (xs : List Package)
+  → count k (project xs path) ≡ foldr (contribute k path) 0 xs
+unfolding foldr
+package_sum k path [] = refl
+package_sum k path (pkg ∷ xs) =
+  joined k (pkg path) (project xs path) ∙ ap (contribute k path pkg) (package_sum k path xs)
+
+same_count : (k : Claim) (path : Path) (xs ys : List Package) → Perm xs ys
+  → count k (project xs path) ≡ count k (project ys path)
+same_count k path xs ys p = package_sum k path xs
+  ∙ perm.foldr-eq ℕ_set (contribute k path) (λ x y n. omega) p 0
+  ∙ sym (package_sum k path ys)
+
+pub package_order : (xs ys : List Package) (disk : Path → Disk) → Perm xs ys
+  → (path : Path) → check (project xs path) (disk path) ≡ check (project ys path) (disk path)
+package_order xs ys disk p path = λ i. decide (disk path)
+  (same_count KeepFile path xs ys p i) (same_count AddFile path xs ys p i)
+  (same_count RemoveFile path xs ys p i) (same_count KeepDirectory path xs ys p i)
+  (same_count AddDirectory path xs ys p i) (same_count RemoveDirectory path xs ys p i)
