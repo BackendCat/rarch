@@ -13,6 +13,12 @@ from std.Path use ap, sym, ◌∙◌
 from Rattle.core.specs.Lemmas.Traits.CmpLists use same_if_list_eq
 from std.List use append-nil, append_assoc
 
+from Rattle.files.types use Change, Item
+from Rattle.files.specs use judge
+from Rattle.review.types use Seen, Group
+from Rattle.review.types.Answer use Decided
+from Rattle.review.specs use observed, inspect, roles
+
 pub ruleset default_tactic = (with_maps, append-nil, append_assoc)
 
 -- Read back both the claims and the decision at a key. Distinctness
@@ -57,3 +63,25 @@ exactly_once es obs out checked =
 pub absent_observation : (q : Path) (obs : Observations) (ms : List Mark)
   → (group empty ms).touched ≡ true → evidence obs q ≡ None → decide q obs ms ≡ Unobserved
 absent_observation q obs ms touched absent = grind
+
+-- A verdict carries the two items folded from the full list at this key.
+-- The very change printed by the CLI must be the one judged on that disk.
+abbrev pub Evidence : Path → Observations → Group → Item → Item → Change → Type 0
+Evidence q obs g a b c = (d : Seen) × (evidence obs q ≡ Some d) ×
+  (a ≡ g.old) × (b ≡ g.incoming) ×
+  (judge a b (record { hold = g.hold; skip = d.skip }) (observed q obs g d) ≡ Some c)
+
+decided : (q : Path) (obs : Observations) (ms : List Mark)
+  (a b : Item) (c : Change) (seen : Option Seen) → evidence obs q ≡ seen →
+  inspect q obs (group empty ms) (roles ms) seen ≡ Decided a b c →
+  Evidence q obs (group empty ms) a b c
+decided q obs ms a b c None eq h = absurd (grind only h)
+decided q obs ms a b c (Some d) eq h = (d, eq, grind, grind, grind)
+
+pub at_file : (es : List Entry) (obs : Observations) (out : Output) → Reviewed es obs out
+  → (q : Path) (ms : List Mark) → collect q None (expand es) ≡ Some ms →
+    (a b : Item) (c : Change) → verdict q out ≡ Some (Decided a b c) →
+    Evidence q obs (group empty ms) a b c
+at_file es obs out checked q ms all a b c h =
+  let found = sym ((exactly_once es obs out checked).2 q ∙ ap (expected q obs) all) ∙ h in
+  decided q obs ms a b c (evidence obs q) refl (grind only found)
