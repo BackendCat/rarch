@@ -120,8 +120,7 @@ the contents of readable files even when both match.
 reads, install scripts in incoming packages, plan warnings reported from
 pacman (including ignored upgrades) and pacman versions outside 7.1.
 An unreadable file can have the expected size and date even after an edit.
-With and without `--strict`, standard error says how many files rarch could
-not read. Check their contents separately.
+Standard error counts denied reads. For inaccessible folders, check standard output for unknown names too.
 These warnings mean that more review is needed. They do not establish a loss.
 Merge advice, a matching `.pacnew` and download statistics leave the status alone.
 

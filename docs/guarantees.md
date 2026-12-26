@@ -108,7 +108,7 @@ pacman alone wrote them. See `upgrade.py: test_untouched_default_outlives_two_pa
 - **Modes, owners, access lists.** pacman sets them as the package has them. Not reported.
 - **Without `--strict`, an edit in `/usr` with the old size and date**, as after `touch -r`.
 - **The contents of an unreadable file.** Even in `/etc`, rarch can miss an edit with the old size and date. It counts denied reads on standard error even without `--strict`.
-- **A `.pacnew` in a folder that only root can open.** rarch says how many files are in such folders.
+- **Hidden `.pacnew` files.** Inaccessible folders can leave several names to check.
 - **What the merge should be.** Use `pacdiff`.
 - **Unowned files.** pacman can remove or replace an unowned `.pacnew`.
 - **That the package's new default suits your edit in another file.** An edit that stays can still stop working with a new version.
