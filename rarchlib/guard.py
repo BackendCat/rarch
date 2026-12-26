@@ -2,10 +2,12 @@
 from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import glob
 import hashlib
 import json
 import os
 import re
+import stat
 import sys
 
 from . import answer, heads, pacman, records
@@ -55,7 +57,45 @@ def operation(args):
     raise ValueError("cannot identify the archives or file rules for this command")
 
 
-def cached(caches, name, version, arch, filename, digest):
+def identity(info):
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def inputs(options, lock):
+    # Names alone cannot detect a different version selected by a later resolver.
+    # A sync refresh precedes the transaction lock. The timestamps can coincide.
+    paths = set()
+    configs = [options.config]
+    while configs:
+        conf = configs.pop()
+        if conf in paths:
+            continue
+        paths.add(conf)
+        for line in conf.read_text().splitlines():
+            key, _, value = line.partition("#")[0].partition("=")
+            if key.strip() == "Include":
+                pattern = value.strip()
+                matches = glob.glob(pattern)
+                if not matches or not os.path.isabs(pattern):
+                    raise ValueError(f"cannot confirm included configuration {pattern}")
+                configs.extend(map(Path, matches))
+    paths.update(options.db / "sync" / (repo + ".db") for repo in options.servers)
+    local = options.db / "local"
+    paths.add(local)
+    for entry in local.iterdir():
+        paths.add(entry)
+        if entry.is_dir():
+            paths.update(entry.iterdir())
+    state = {}
+    for path in paths:
+        info = path.stat()
+        if info.st_ctime_ns > lock.st_ctime_ns:
+            raise ValueError(f"{path} changed after pacman took the lock")
+        state[path] = identity(info)
+    return state
+
+
+def cached(caches, name, version, arch, filename, digest, archives):
     if not filename.startswith(name + "-") or "/" in filename or not filename.isprintable():
         raise ValueError(f"{name} has an unusual archive name")
     if not re.fullmatch("[0-9a-f]{64}", digest):
@@ -63,6 +103,9 @@ def cached(caches, name, version, arch, filename, digest):
     for cache in caches:
         path = cache / filename
         try:
+            info = path.lstat()
+            if not stat.S_ISREG(info.st_mode):
+                raise ValueError(f"{path} is not a regular package archive")
             with path.open("rb") as stream:
                 if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
                     raise ValueError(f"{path} differs from the sync database")
@@ -74,11 +117,14 @@ def cached(caches, name, version, arch, filename, digest):
             raise ValueError(f"cannot read {path}") from None
         if (package.name, package.version, actual) != (name, version, arch):
             raise ValueError(f"{path} does not match the selected package")
+        if identity(path.lstat()) != identity(info):
+            raise ValueError(f"{path} changed during the check")
+        archives[name] = (path, identity(info))
         return package
     raise ValueError(f"{filename} is missing from the configured caches")
 
 
-def plan(command, targets, options, installed, keep):
+def plan(command, targets, options, installed, keep, archives):
     old = {p.name: p.version for p in installed}
     if command[0] == "-R":
         if targets != set(command[1:]) or not targets <= old.keys():
@@ -107,7 +153,7 @@ def plan(command, targets, options, installed, keep):
                 raise ValueError(f"cannot compare the versions of {name}")
             if command == ["-Su"] and pair.stdout.strip() != "1":
                 raise ValueError(f"{name} is not a newer version")
-        incoming.append(keep(cached(options.caches, name, version, arch, filename, digest)))
+        incoming.append(keep(cached(options.caches, name, version, arch, filename, digest, archives)))
     if not remaining <= old.keys() & replaces:
         raise ValueError("cannot confirm the removal of " + ", ".join(sorted(remaining)))
     return incoming, remaining
@@ -123,8 +169,9 @@ def check(command, targets, work):
         raise ValueError("requires pacman 7.1 and RootDir = /")
     db = options.db
     lock = db / "db.lck"
-    identity = lock.stat()
-    before = pacman.stamp(db)
+    locked = lock.stat()
+    before = inputs(options, locked)
+    archives = {}
 
     def matches(patterns, path):
         if any("[" in p or ("?" in p and not path.isascii()) for p in patterns):
@@ -139,7 +186,7 @@ def check(command, targets, work):
     stops = set()
     with closing(Lists(work, holds)) as lists:
         installed = records.local(db, quiet, lists.defer)
-        incoming, removed = plan(command, set(targets), options, installed, lists.incoming)
+        incoming, removed = plan(command, set(targets), options, installed, lists.incoming, archives)
         change = Change(installed, removed, incoming, holds, lambda p: matches(options.skip, p))
         lists.installed(db, change, quiet)
         for part, answers in lists.check(change, disk, quiet):
@@ -147,8 +194,12 @@ def check(command, targets, work):
             report.collect(part, answers, disk)
 
     troubles = []
-    if not os.path.samestat(identity, lock.stat()) or before != pacman.stamp(db):
-        troubles.append("pacman's lock or installed packages changed")
+    if (before != inputs(options, locked) or options.lines != pacman.configured(None, options.config)
+            or identity(locked) != identity(lock.stat())):
+        troubles.append("pacman's lock, configuration or package lists changed")
+    for archive, stamp in archives.values():
+        if identity(archive.lstat()) != stamp:
+            troubles.append(f"{archive} changed during the check")
     for package in incoming:
         if package.script:
             troubles.append(f"{package.name} runs an install script")

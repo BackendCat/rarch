@@ -181,8 +181,27 @@ unit = edit("unit")
 new = package("unit", "2-1", "new")
 publish(new)
 # A newer, unselected archive would make this edit look like a default.
-decoy, _ = package("unit", "8-1", "own")
+decoy, fields = package("unit", "8-1", "own")
 os.link(decoy, ROOT / "cache" / decoy.name)
+# A different list at hook time selects the same name and makes the edit look safe.
+# The original transaction still contains unit 2-1.
+publish((decoy, fields))
+(LAB / "lab.db").rename(LAB / "other.db")
+publish(new)
+before = HOOK.with_name("00-before.hook")
+try:
+    for target, replacement in (("/var/lib/pacman/sync/lab.db", "/lab/other.db"),
+                                ("/etc/pacman.conf", "/lab/other.conf")):
+        (LAB / "other.conf").write_text((ROOT / "etc/pacman.conf").read_text().replace(
+            "[lab]", "NoUpgrade = etc/unit\n[lab]"))
+        before.write_text(HOOK.read_text().partition("Exec =")[0] +
+                          f"Exec = /usr/bin/cp {replacement} {target}\nAbortOnFail\n")
+        pacman("-Syyu", stop="changed")
+        assert unit.read_text() == "own"
+        publish(new)
+finally:
+    before.unlink()
+print("Changed list with matching names and changed file rules stopped.")
 for missing in (BIN / "rarch", BIN / "rarchlib/judge", BIN / "pretransaction.py", ROOT / "usr/bin/python3"):
     moved = missing.with_suffix(".absent")
     missing.rename(moved)

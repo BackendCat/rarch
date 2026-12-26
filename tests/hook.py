@@ -29,7 +29,7 @@ class Plan(System):
 
     def plan(self, targets, row=None, order="1", args=("-Syu",)):
         with patch.object(guard, "run", side_effect=[reply(self.row if row is None else row), reply(order)]) as run:
-            result = guard.plan(guard.operation(args), set(targets), self.options, self.old, lambda x: x)
+            result = guard.plan(guard.operation(args), set(targets), self.options, self.old, lambda x: x, {})
             if args[0] != "-R":
                 self.assertEqual(run.call_args_list[0].args[:2], ("pacman", "-Suu" if "uu" in args[0] else "-Su"))
                 run.assert_called_with("vercmp", "2-1", "1-1")
@@ -52,6 +52,17 @@ class Plan(System):
                 self.plan(["one"], row)
         make_package(self.base / "old", "one", "2-1", {"etc/one": "wrong"})
         with self.assertRaisesRegex(ValueError, "differs"):
+            self.plan(["one"])
+
+    def test_cache_change_during_read(self):
+        read = guard.heads.package
+
+        def replace(path):
+            answer = read(path)
+            path.write_bytes(b"changed")
+            return answer
+
+        with patch.object(guard.heads, "package", replace), self.assertRaisesRegex(ValueError, "changed"):
             self.plan(["one"])
 
     def test_mismatch(self):
