@@ -1,0 +1,24 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.paths.crate.given use contribute-given, expand-given, project-given
+from Rattle.paths.specs use parents, expand as full, Path, same, collect, at_path
+from Rattle.std.specs.Collections.Hashed use AreDistinct
+from RattleGenerated.Prelude use [], None, ◌++◌, ◌≡◌
+
+abbrev pub contribute {𝓁} : contribute-given {𝓁, _}
+contribute = record {
+  loop-byte = λ now. now.out.old ++ parents now.claim now.prefix now.byte-iterator
+    ≡ now.args.out.old ++ parents now.claim [] now.e.now.path;
+}
+
+abbrev pub expand {𝓁} : expand-given {𝓁, _}
+expand = record {
+  loop-entry = λ now. now.out ++ full now.entry-iterator ≡ full now.entries.now;
+}
+
+abbrev pub project {𝓁} : project-given {𝓁, _}
+project = record {
+  loop-path = λ now. AreDistinct same now.index ×
+    ((q : Path) → collect q (at_path now.index q) now.path-iterator ≡ collect q None (full now.entries.now));
+}

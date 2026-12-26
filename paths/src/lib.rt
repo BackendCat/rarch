@@ -1,0 +1,117 @@
+#![targets("x86_64-linux")]
+#![total]
+
+use files::Item;
+use std::collections::HashMap;
+
+#[derive(Clone, Copy)]
+pub enum Role {
+    Keep,
+    Retire,
+    Add,
+}
+
+#[derive(Clone, Copy)]
+pub struct Claim {
+    pub role: Role,
+    pub item: Item,
+    pub directory: bool,
+    pub hold: bool,
+}
+
+#[derive(Drop)]
+pub struct Entry {
+    pub path: Vec<u8>,
+    pub claim: Claim,
+}
+
+#[derive(Clone, Copy)]
+pub enum Kind {
+    Leaf,
+    Directory,
+    Pending,
+    Saved,
+}
+
+#[derive(Clone, Copy)]
+pub struct Mark {
+    pub claim: Claim,
+    pub kind: Kind,
+}
+
+pub type Index = HashMap<Vec<u8>, Vec<Mark>>;
+
+pub fn pending(path: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.pending path.now }
+{
+    let mut name = path.to_vec();
+    name.extend_from_slice(b".pacnew");
+    name
+}
+
+pub fn saved(path: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.saved path.now }
+{
+    let mut name = path.to_vec();
+    name.extend_from_slice(b".pacsave");
+    name
+}
+
+fn beside(c: Claim) -> bool
+    ensures { result ≡ specs.beside c }
+{
+    match c.role {
+        Role::Keep => false,
+        Role::Retire | Role::Add => !c.directory && (c.item.backup || c.hold),
+    }
+}
+
+fn contribute(e: &Entry, out: &mut Vec<(Vec<u8>, Mark)>)
+    ensures { out.new ≡ out.old ++ specs.contribution e.now }
+{
+    let mut prefix = Vec::new();
+    let claim = e.claim;
+    for &byte in &e.path {
+        if byte == b'/' {
+            out.push((prefix.clone(), Mark { claim, kind: Kind::Directory }));
+        }
+        prefix.push(byte);
+    }
+
+    let kind = if claim.directory { Kind::Directory } else { Kind::Leaf };
+    out.push((e.path.clone(), Mark { claim, kind }));
+    if beside(claim) {
+        out.push((pending(&e.path), Mark { claim, kind: Kind::Pending }));
+        out.push((saved(&e.path), Mark { claim, kind: Kind::Saved }));
+    }
+}
+
+fn expand(entries: &[Entry]) -> Vec<(Vec<u8>, Mark)>
+    ensures { result ≡ specs.expand entries.now }
+{
+    let mut out = Vec::new();
+    for entry in entries {
+        contribute(entry, &mut out);
+    }
+    out
+}
+
+ghost { from Rattle.std.specs.Collections.Hashed use AreDistinct };
+
+fn insert(index: &mut Index, path: Vec<u8>, mark: Mark)
+    ensures unique { AreDistinct specs.same index.new }
+    ensures all { (q : specs.Path) → specs.at_path index.new q ≡ specs.update q (specs.at_path index.old q) path mark }
+{
+    index.entry(path).or_default().push(mark);
+}
+
+pub fn project(entries: &[Entry]) -> Index
+    ensures { specs.Complete entries.now result }
+{
+    let mut index = HashMap::new();
+    let claims = expand(entries);
+    for (path, mark) in claims {
+        insert(&mut index, path, mark);
+    }
+    index
+}

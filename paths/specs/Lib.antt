@@ -1,0 +1,67 @@
+from RattleGenerated.Prelude use
+  List, Bool, Some, None, Option, [], cond, eqb, true, false, ℕ, ◌∷◌, ◌++◌, ◌≡◌, ◌&&◌, ◌||◌, not
+from Rattle.paths.types use Entry, Claim, Mark, Role, Kind
+from Rattle.paths.types.Role use Keep, Retire, Add
+from Rattle.paths.types.Kind use Leaf, Directory, Pending, Saved
+from Rattle.core.specs.Traits.Cmp use list_eq
+from Rattle.std.specs.Collections.Hashed use Map, lookup, AreDistinct
+
+abbrev pub Path : Type 0
+Path = List ℕ
+
+abbrev pub pair : Path → Claim → Kind → Path × Mark
+pair path claim kind = (path, record { claim = claim; kind = kind })
+
+abbrev pub parents : Claim → Path → Path → List (Path × Mark)
+parents _ _ [] = []
+parents c prefix (b ∷ bs) = cond (eqb b 47) [ pair prefix c Directory ] []
+  ++ parents c (prefix ++ [ b ]) bs
+
+abbrev pub pending : Path → Path
+pending path = path ++ [ 46, 112, 97, 99, 110, 101, 119 ]
+
+abbrev pub saved : Path → Path
+saved path = path ++ [ 46, 112, 97, 99, 115, 97, 118, 101 ]
+
+abbrev pub active : Role → Bool
+active Keep = false
+active Retire = true
+active Add = true
+
+abbrev pub beside : Claim → Bool
+beside c = active c.role && not c.directory && (c.item.backup || c.hold)
+
+abbrev pub contribution : Entry → List (Path × Mark)
+contribution e =
+  parents e.claim [] e.path ++
+  [ pair e.path e.claim (cond e.claim.directory Directory Leaf) ] ++
+  cond (beside e.claim)
+    [ pair (pending e.path) e.claim Pending, pair (saved e.path) e.claim Saved ] []
+
+abbrev pub expand : List Entry → List (Path × Mark)
+expand [] = []
+expand (e ∷ es) = contribution e ++ expand es
+
+abbrev pub same : Path → Path → Bool
+same = list_eq eqb
+
+abbrev pub Index : Type 0
+Index = Map Path (List Mark)
+
+abbrev pub at_path : Index → Path → Option (List Mark)
+at_path index key = lookup index (same key)
+
+abbrev pub append : Option (List Mark) → Mark → Option (List Mark)
+append None m = Some [ m ]
+append (Some ms) m = Some (ms ++ [ m ])
+
+abbrev pub update : Path → Option (List Mark) → Path → Mark → Option (List Mark)
+update q acc k m = cond (same k q) (append acc m) acc
+
+abbrev pub collect : Path → Option (List Mark) → List (Path × Mark) → Option (List Mark)
+collect _ acc [] = acc
+collect q acc (x ∷ xs) = collect q (update q acc x.0 x.1) xs
+
+abbrev pub Complete : List Entry → Index → Type 0
+Complete entries index = AreDistinct same index ×
+  ((q : Path) → at_path index q ≡ collect q None (expand entries))
