@@ -65,7 +65,7 @@ def interactive(command, answer, *, expect=True):
             os._exit(127)
     output = b""
     try:
-        questions = [(b"Proceed with installation?", b"y")]
+        questions = [(b"Proceed with installation? [Y/n] ", b"y")]
         if expect:
             questions.append((PROMPT, answer))
         for question, response in [*questions, (None, None)]:
@@ -87,6 +87,8 @@ def interactive(command, answer, *, expect=True):
                     parent = Path("/proc") / str(pid)
                     assert (parent / "exe").samefile(ROOT / "usr/bin/pacman")
                     assert (parent / "cmdline").read_bytes() == os.fsencode("\0".join(command) + "\0")
+                if question != PROMPT:
+                    time.sleep(0.05)  # pacman flushes its input as it prints the question.
                 if response is None:
                     break  # Close the terminal at the hook's question.
                 os.write(master, response + b"\n")
@@ -187,8 +189,9 @@ switch("disable")
 publish(policy="HookDir = /custom")
 switch("enable", refuse=True)
 publish()
-names = "unit merge pending retired held skip ignored normal private shut hide oldname down link script clean off locale".split()
-old = [package(n, "3-1" if n == "down" else "1-1", backup=n in ("pending", "merge", "link", "off")) for n in names]
+names = "unit merge pending retired held skip ignored normal private shut hide oldname down link script clean off locale uninstall".split()
+old = [package(n, "3-1" if n == "down" else "1-1", backup=n in ("pending", "merge", "link", "off"),
+               script=n == "uninstall") for n in names]
 pacman("-U", *("/lab/" + a.name for a, _ in old))
 switch("enable")
 unit = edit("unit")
@@ -407,8 +410,16 @@ link.unlink()
 link.symlink_to("a")
 pacman("-Syu", stop="incomplete")
 assert link.is_symlink() and (ROOT / "etc/a").read_text() == "other"
-publish(package("script", "2-1", "new", script=True))
-pacman("-Syu", stop="install script")
+archive, fields = package("script", "2-1", "new", script=True)
+publish((archive, fields))
+notice = pacman("-Syu", stop="install script")
+assert "script 2-1" in notice and f"bsdtar -xOf /cache/{archive.name} .INSTALL" in notice, notice
+assert "No edit at risk" in notice and "can still change files" in notice, notice
+edit("script")
+notice = pacman("-Syu", stop="lost    /etc/script")
+assert "install script" in notice and "No edit at risk" not in notice, notice
+notice = pacman("-R", "uninstall", stop="removal script")
+assert "/var/lib/pacman/local/uninstall-1-1/install" in notice, notice
 print("Unreadable contents, link into a private directory and install script checked.")
 edit("retired")
 pacman("-R", "retired", stop="lost    /etc/retired")

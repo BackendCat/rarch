@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import sqlite3
 import stat
 import subprocess
@@ -202,12 +203,17 @@ def check(command, targets, work):
     for archive, stamp in archives.values():
         if identity(archive.lstat()) != stamp:
             troubles.append(f"{archive} changed during the check")
+    scripts = []
     for package in incoming:
         if package.script:
-            troubles.append(f"{package.name} runs an install script")
-    for name in removed:
-        if (db / "local" / f"{name}-{change.old[name].version}" / "install").exists():
-            troubles.append(f"{name} runs a removal script")
+            archive, _ = archives[package.name]
+            scripts.append(f"{package.name} {package.version} runs an install script. Read it with")
+            scripts.append(f"  bsdtar -xOf {shlex.quote(str(archive))} .INSTALL")
+    for name in sorted(removed):
+        version = change.old[name].version
+        script = db / "local" / f"{name}-{version}" / "install"
+        if script.exists():
+            scripts.append(f"{name} {version} runs a removal script. Read {script}.")
     for path in sorted(disk.denied | disk.closed):
         troubles.append(f"cannot read /{path}")
     lines = report.lines
@@ -220,6 +226,12 @@ def check(command, targets, work):
     if lines["unknown"] or lines["refuse"] or troubles:
         messages.append("rarch: incomplete. Check the files before proceeding.")
         messages.extend(troubles)
+    if scripts:
+        if not (messages or disk.verify or disk.links or stops):
+            messages.append("rarch: No edit at risk found in the package files.")
+        messages.append("rarch: incomplete. Scripts can still change files. Stop and review them first.")
+        messages.extend(scripts)
+    if lines["unknown"] or lines["refuse"] or troubles or scripts:
         return 2, disk.verify, messages
     if stops or disk.links:
         return 1, disk.verify, messages
