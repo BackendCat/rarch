@@ -112,7 +112,13 @@ class Command(TestCase):
         self.assertIn("demo", pacman(self.base, "-Su", "--print"))
         self.assertIn("1 incoming", self.check(0, sync=True))
         pacman(self.base, "-Su")
+        self.assertIn("0 incoming", self.check(0, sync=True))
         self.assertEqual((self.root / "usr/bin/tool").read_text(), "new")
+
+    def test_missing_sync_database_is_not_an_empty_plan(self):
+        with self.config.open("a") as config:
+            config.write(f"\n[unavailable]\nServer = file://{self.cache}\n")
+        self.assertIn("unavailable.db", self.check(2, sync=True))
 
     def test_missing_cached_archive(self):
         self.install()

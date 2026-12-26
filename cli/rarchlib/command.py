@@ -88,9 +88,32 @@ def read_archive(path, expected=None):
         raise ValueError(f"{path.name!r} - {error}") from error
 
 
+def configured(root, db, config):
+    # An empty print result can also mean the sync database was missing.
+    reply = subprocess.run(["pacman-conf", "--config", config, "--rootdir", root, "--repo-list"],
+                           text=True, capture_output=True, stdin=subprocess.DEVNULL,
+                           env=dict(os.environ, LC_ALL="C"), timeout=30)
+    if reply.returncode or reply.stderr:
+        raise ValueError(f"pacman-conf failed {reply.stderr.strip()}")
+    databases = {}
+    for name in reply.stdout.splitlines():
+        if name in databases or not readers.NAME.fullmatch(name):
+            raise ValueError(f"invalid or duplicate repository {name!r}")
+        path = db / "sync" / (name + ".db")
+        try:
+            databases[name] = readers.sync(path)
+        except (ValueError, OSError, tarfile.TarError) as error:
+            raise ValueError(f"{path.name!r} - {error}") from error
+    if not databases:
+        raise ValueError("no sync repositories configured")
+    return databases
+
+
 def targets(root, db, cache, config):
+    config = config or root / "etc/pacman.conf"
+    databases = configured(root, db, config)
     command = ["pacman", "--root", root, "--dbpath", db, "--cachedir", cache,
-               "--config", config or root / "etc/pacman.conf", "-Su", "--print", "--print-format", PRINT]
+               "--config", config, "-Su", "--print", "--print-format", PRINT]
     reply = subprocess.run(command, text=True, capture_output=True, stdin=subprocess.DEVNULL,
                            env=dict(os.environ, LC_ALL="C"), timeout=90)
     if reply.returncode:
@@ -98,7 +121,6 @@ def targets(root, db, cache, config):
     if reply.stderr:
         print(f"pacman {reply.stderr.strip()!r}", file=sys.stderr)
 
-    databases = {}
     packages = []
     for line in reply.stdout.split("\n"):
         if not line:
@@ -107,10 +129,8 @@ def targets(root, db, cache, config):
         if len(fields) != 5:
             raise ValueError(f"unexpected pacman output {line!r}")
         repo, name, version, filename, digest = fields
-        if not readers.NAME.fullmatch(repo):
-            raise ValueError(f"invalid repository {repo!r}")
         if repo not in databases:
-            databases[repo] = readers.sync(db / "sync" / (repo + ".db"))
+            raise ValueError(f"unconfigured repository {repo!r}")
         record = databases[repo].get(name)
         if not record or (record.version, record.filename, record.digest) != (version, filename, digest):
             raise ValueError(f"pacman and sync database disagree for {name}")

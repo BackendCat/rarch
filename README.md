@@ -15,7 +15,8 @@ already downloaded packages, run one of these commands.
 ./rarch check --root ./image --dbpath ./db --cache ./cache --config ./pacman.conf
 ```
 
-With no folder, the command asks [pacman](https://man.archlinux.org/man/pacman.8.en)
+With no folder, the command lists repositories with `pacman-conf` and
+reads each configured sync database, even for an empty plan. It asks [pacman](https://man.archlinux.org/man/pacman.8.en)
 for its `-Su --print` targets. It verifies each printed identity against
 the relevant sync database and checks the local archive against its
 length and SHA-256. It never refreshes a database or downloads a package.
