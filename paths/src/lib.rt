@@ -62,7 +62,7 @@ pub fn beside(c: Claim) -> bool
 {
     match c.role {
         Role::Keep => false,
-        Role::Retire | Role::Add => !c.directory && (c.item.backup || c.hold),
+        Role::Retire | Role::Add => !c.directory,
     }
 }
 

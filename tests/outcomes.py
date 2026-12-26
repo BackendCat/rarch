@@ -5,6 +5,7 @@ from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
 
+from rarchlib.plan import judge
 from root import make_package, pacman, setup
 
 
@@ -120,6 +121,45 @@ def transaction(base, mode, cases):
         pacman(base, "-U", package(owner, "2-1", "new"))
 
 
+def predictions(cases):
+    # The wire uses independent nonzero identities for distinct contents.
+    alphabet = ["", "o", "n", "p", "x", "v", "w"]
+    lines = [":D ? 0 0\tetc"]
+    for path, row in cases.items():
+        retire = 0 if row.mode in ("replace", "remove") else 2 if row.mode == "receive" else 1
+        owner = 1 if row.mode == "same" else 2
+        step = 2 if row.mode == "give" else 1
+        hold = int(row.upgrade)
+        if row.old:
+            lines.append(f"+r 1 {retire} {int(row.old_backup)} {alphabet.index(row.old)} 0 {hold}\t{path}")
+        if row.new:
+            lines.append(f"+a {owner} {step} {int(row.new_backup)} {alphabet.index(row.new)} 0 {hold}\t{path}")
+        for suffix, content in (("", row.disk), (".pacnew", row.pending), (".pacsave", row.saved)):
+            kind = "f" if content else "-"
+            lines.append(f":{kind} {alphabet.index(content)} 1 {int(row.exclude)}\t{path}{suffix}")
+    lines.append("=")
+    answers = {}
+    for line in judge(lines):
+        answer, name = line.split("\t")
+        if name in answers:
+            raise AssertionError(f"duplicate answer for {name!r}")
+        answers[name] = answer
+    if len(answers) != 3 * len(cases) + 1:
+        raise AssertionError(f"incomplete path coverage, got {len(answers)} rows")
+    for path, row in cases.items():
+        verdict, *values = answers[path].split()
+        if verdict != "Files":
+            raise AssertionError((row, verdict))
+        active, pending, saved, rotated = (alphabet[int(i)] for i in values[7:11])
+        expected = row.expected()
+        if (active, pending, saved) != expected[:3] or (rotated and rotated != expected[3]):
+            raise AssertionError((row, expected, answers[path]))
+        retained = {*expected, "", row.old, row.new}
+        lost = [int(x not in retained) for x in (row.disk, row.pending, row.saved)]
+        if lost != list(map(int, values[11:])):
+            raise AssertionError((row, expected, lost, answers[path]))
+
+
 def compare(mode):
     cases = {f"etc/t{i}": row for i, row in enumerate(rows(mode))}
     with TemporaryDirectory() as work:
@@ -133,6 +173,7 @@ def compare(mode):
                 raise AssertionError((name, row, row.expected(), observed))
         if actual:
             raise AssertionError(actual)
+        predictions(cases)
         print(mode, len(cases), "rows")
 
 

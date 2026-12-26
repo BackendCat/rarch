@@ -29,7 +29,7 @@ active Retire = true
 active Add = true
 
 abbrev pub beside : Claim → Bool
-beside c = active c.role && not c.directory && (c.item.backup || c.hold)
+beside c = active c.role && not c.directory
 
 abbrev pub contribution : Entry → List (Path × Mark)
 contribution e =
