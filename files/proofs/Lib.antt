@@ -1,0 +1,13 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from RattleGenerated.Prelude use ℕ, true, false, ◌≡◌
+from Rattle.files.types use Item, Family
+from Rattle.files.specs use lost, Safe, Loss
+
+pub safe : (x : ℕ) (a b : Item) (f : Family) → lost x a b f ≡ false → Safe x a b f
+safe x a b f quiet own = grind (own.0, own.1, own.2)
+
+pub warning : (x : ℕ) (a b : Item) (f : Family) → lost x a b f ≡ true → Loss x a b f
+warning x a b f warned = ((λ h. grind, λ h. grind, λ h. grind), λ h. grind)
