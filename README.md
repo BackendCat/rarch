@@ -139,3 +139,5 @@ The decision for each file is made by a small program in [Rattle](https://github
 ## License
 
 [MIT](LICENSE)
+
+AI agents (Claude and Codex) wrote the code, the proofs and the texts. [docs/guarantees.md](docs/guarantees.md) says what is proved, what is tested and what is trusted.
