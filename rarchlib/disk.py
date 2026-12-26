@@ -86,7 +86,7 @@ class Disk:
             return self.link(path, change, (shipped, "md5 " + record if record else None))
         if not stat.S_ISREG(info.st_mode):
             return None
-        untouched = old is not None and (info.st_size, int(info.st_mtime)) == (old.size, old.time)
+        untouched = old is not None and (info.st_size, info.st_mtime_ns) == (old.size, old.time * 1_000_000_000)
         if not self.read_all and untouched and record is None and not path.startswith("etc/"):
             self.trusted_dates = True
             return shipped

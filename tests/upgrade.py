@@ -31,6 +31,16 @@ class Edits(System):
         self.upgrade(1, [("lost", "usr/lib/unit")], {})
         self.assertEqual((self.root / "usr/lib/unit").read_text(), "old")
 
+    def test_same_size_within_the_recorded_second(self):
+        name = "usr/lib/unit"
+        self.install(files={name: "old"})
+        archive = self.new(files={name: "new"})
+        path = self.root / name
+        path.write_text("own")
+        later = TIME * 1_000_000_000 + 500_000_000
+        os.utime(path, ns=(later, later))
+        self.assertEqual([row[:2] for row in self.rarch(1, archive.parent)], [("lost", name)])
+
     def test_same_size_and_date(self):
         files = {"usr/lib/unit": "old", "usr/lib/other": "old"}
         self.install(files=files)
