@@ -1,0 +1,7 @@
+module(name = "caller")
+
+bazel_dep(name = "rattle")
+local_path_override(module_name = "rattle", path = "../../.cache/upstream/rattle")
+
+bazel_dep(name = "rarch")
+local_path_override(module_name = "rarch", path = "../..")

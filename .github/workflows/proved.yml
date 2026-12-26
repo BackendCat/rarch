@@ -84,6 +84,15 @@ jobs:
           if-no-files-found: error
           include-hidden-files: true
 
+      - name: Build and run a separate Rattle project
+        run: |
+          mkdir -p .scratch
+          cp -R tests/consumer .scratch/
+          cp .bazelversion .bazelrc .scratch/consumer/
+          cd .scratch/consumer
+          bazel build --jobs=4 --local_resources=memory=12288 //:caller
+          "$PWD/bazel-bin/caller"
+
   # On Arch Linux of today, with its pacman, on the program that people download.
   arch:
     needs: proved

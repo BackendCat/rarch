@@ -5,6 +5,9 @@
 - An `off` line could point to a missing `.pacsave` when the edit survived
   in an existing `.pacnew`. It now names a file that keeps the edit.
   Run the preview again before looking for the copy.
+- The crate at `@rarch//review` can now be used alongside the review crate from attested.
+  Change direct source imports from `review::` to `rarch_review::`.
+  The Bazel label stays the same.
 
 ## 0.3.0 - 2026-12-26
 

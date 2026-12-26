@@ -1,0 +1,6 @@
+#![targets("x86_64-linux")]
+
+#[unconfined]
+fn main() {
+    assert!(rarch_review::review(&[], &rarch_review::Observations::new()).is_empty());
+}
