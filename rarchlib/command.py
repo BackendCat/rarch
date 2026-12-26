@@ -8,7 +8,7 @@ import time
 from . import answer, heads, pacman, records
 from .children import temporary_folder
 from .disk import Disk, word
-from .plan import Change, judge
+from .plan import JUDGE, Change, judge
 
 VERSION = "0.1.0"
 ERRORS = (*heads.ERRORS, subprocess.SubprocessError)
@@ -46,6 +46,8 @@ def real_user():
 
 def check(args, work):
     start = time.monotonic()
+    if not JUDGE.is_file():
+        raise ValueError(f"{JUDGE} is missing. The archives of a release have it, CONTRIBUTING.md says how to build it")
     options = pacman.settings(args.root, args.dbpath, args.cachedir, args.config)
     if (options.db / "db.lck").exists():
         raise ValueError(f"pacman is at work ({options.db / 'db.lck'} exists)")
