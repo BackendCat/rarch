@@ -73,6 +73,9 @@ def run(command, *options, replies="", timeout=90):
 
 def transaction(lines):
     omit = ("CacheDir = ", "DBPath = ", "RootDir = ", "LogFile = ", "HookDir = ", "VerbosePkgLists")
+    # The real uid under fakeroot cannot switch to another account.
+    if os.geteuid() != 0:
+        omit += ("DownloadUser = ",)
     return [line.rstrip("/") if line.startswith("GPGDir = ") else line
             for line in lines if not line.startswith(omit)]
 
@@ -108,6 +111,8 @@ def refresh(options, work, installed, stamp):
     # eligible even for a download intended for the private cache.
     config = work / "pacman.conf"
     effective = options.effective
+    if os.geteuid() != 0 and any(line.startswith("DownloadUser = ") for line in effective):
+        print("private downloads run as the calling user, without the configured DownloadUser")
     config.write_text("\n".join(transaction(effective)) + "\n")
     if transaction(configured(options.root, config, "-v")) != transaction(effective):
         raise ValueError("cannot reproduce the effective configuration")

@@ -218,11 +218,13 @@ class Upgrade(Fixture):
     def test_effective_config(self):
         self.old()
         self.put("edit")
-        self.repo(self.new(), policy=f"RootDir = {self.root}\nDBPath = {self.db}\nVerbosePkgLists\n")
+        self.repo(self.new(), policy=f"RootDir = {self.root}\nDBPath = {self.db}\nVerbosePkgLists\n"
+                  "CheckSpace\nParallelDownloads = 4\nColor\nDownloadUser = nobody\n")
         result = self.check(1, sync=True, configured=True)
         self.assertIn(f"root {str(self.root)!r}  db {str(self.db)!r}", result)
         self.assertIn("lost  'etc/x'", result)
         self.assertIn("effective configuration sha256", result)
+        self.assertIn("private downloads run as the calling user", result)
 
     def test_private_download(self):
         self.old()
