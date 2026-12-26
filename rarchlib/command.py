@@ -31,11 +31,10 @@ def main():
         print("rarch: run it as an ordinary user, so that it can't change anything", file=sys.stderr)
         return 2
     try:
-        return check(args)
+        with temporary_folder() as work:
+            return check(args, work)
     except ERRORS as error:
         print(f"rarch: no answer. {error}", file=sys.stderr)
-        return 2
-    except KeyboardInterrupt:
         return 2
 
 
@@ -45,7 +44,7 @@ def real_user():
     return int(status.partition("\nUid:")[2].split()[1])
 
 
-def check(args):
+def check(args, work):
     start = time.monotonic()
     options = pacman.settings(args.root, args.dbpath, args.cachedir, args.config)
     if (options.db / "db.lck").exists():
@@ -53,14 +52,13 @@ def check(args):
     before = pacman.stamp(options.db)
     installed = records.local(options.db)
 
-    with temporary_folder() as work:
-        if args.packages:
-            incoming, wrong = staged(args.packages)
-            removed, notes, received = frozenset(), [], 0
-        else:
-            targets, removed, notes = pacman.plan(options, installed, work)
-            found, wrong, received = heads.fetch(targets, options.servers, options.caches, work)
-            incoming = [found[t.name] for t in targets if t.name in found]
+    if args.packages:
+        incoming, wrong = staged(args.packages)
+        removed, notes, received = frozenset(), [], 0
+    else:
+        targets, removed, notes = pacman.plan(options, installed, work)
+        found, wrong, received = heads.fetch(targets, options.servers, options.caches, work)
+        incoming = [found[t.name] for t in targets if t.name in found]
 
     if (running := pacman.version()) != pacman.MEASURED:
         notes = [*notes, f"this is version {running}, and rarch was tested with {pacman.MEASURED}"]

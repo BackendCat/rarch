@@ -381,7 +381,8 @@ class Plan(System):
             process.send_signal(number)
             process.communicate(timeout=30)
             self.assertEqual(list(scratch.iterdir()), [], (number, wait))
-            self.assertIn(process.returncode, (0, 2) if wait else (2,))  # It can be ready before the signal.
+            # It can be ready before the signal, or already on its way out of Python.
+            self.assertIn(process.returncode, (2, 0, -number) if wait else (2,))
         self.assertEqual(self.children(str(scratch)), [])
 
     def children(self, scratch):
@@ -391,6 +392,7 @@ class Plan(System):
             try:
                 if scratch.encode() in environment.read_bytes():
                     found.append((environment.parent / "cmdline").read_bytes())
+                    self.addCleanup(os.kill, int(environment.parent.name), signal.SIGKILL)
             except OSError:
                 pass
         return found

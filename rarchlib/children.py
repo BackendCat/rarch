@@ -7,6 +7,7 @@ import os
 import signal
 import subprocess
 import sys
+import time
 
 ENV = dict(os.environ, LC_ALL="C.UTF-8")
 PR_SET_CHILD_SUBREAPER = 36
@@ -37,13 +38,17 @@ def temporary_folder():
 
 def stop_all():
     """End all that we started, and what they started, so that nobody writes while the folder goes."""
-    while children := [int(n) for path in Path("/proc/self/task").glob("*/children") for n in path.read_text().split()]:
-        for child in children:
-            try:
-                os.kill(child, signal.SIGKILL)
-                os.waitpid(child, 0)
-            except (ProcessLookupError, ChildProcessError):
+    while True:
+        # The list in /proc can miss a child while another one ends. waitpid knows when none is left.
+        for path in Path("/proc/self/task").glob("*/children"):
+            for child in path.read_text().split():
+                os.kill(int(child), signal.SIGKILL)
+        try:
+            while os.waitpid(-1, os.WNOHANG)[0]:
                 pass
+        except ChildProcessError:
+            return
+        time.sleep(0.005)
 
 
 def run(*command, answers="", timeout=600):
