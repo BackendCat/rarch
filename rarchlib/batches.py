@@ -10,18 +10,10 @@ import sqlite3
 import zlib
 
 from . import records
-from .disk import word
+from .disk import SIDES, family, word
 from .plan import Change, judge
 
-SIDES = (".pacnew", ".pacsave", ".pacsave.1")
 ROWS = 6000
-
-
-def family(path):
-    base = path
-    while base.endswith(SIDES):
-        base = base.removesuffix(".pacsave.1") if base.endswith(".pacsave.1") else base.rpartition(".")[0]
-    return base
 
 
 class Lists:
@@ -58,7 +50,7 @@ class Lists:
             retiring = package.name in change.retired
             if retiring or any(path.endswith(SIDES) for path in package.files):
                 package.defaults = records.installed_defaults(db, package)
-                self.old_md5.update(w for path, d in package.defaults.items()
+                self.old_md5.update((family(path), w) for path, d in package.defaults.items()
                                     if (w := word(d, package.backup.get(path))) and w.startswith("md5 "))
             self.add(package, "r" if retiring else "k")
 

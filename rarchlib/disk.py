@@ -7,8 +7,20 @@ import stat
 from .plan import Observation
 
 
+SIDES = (".pacnew", ".pacsave", ".pacsave.1")
+
+
+def family(path):
+    base = path
+    while base.endswith(SIDES):
+        base = base.removesuffix(".pacsave.1") if base.endswith(".pacsave.1") else base.rpartition(".")[0]
+    return base
+
+
 class Disk:
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, *, read_all=False):
+        self.read_all = read_all
+        self.trusted_dates = False
         self.root = str(root).rstrip("/") + "/"
         self.old_md5 = set()
         self.leaving = None
@@ -74,7 +86,8 @@ class Disk:
         if not stat.S_ISREG(info.st_mode):
             return None
         untouched = old is not None and (info.st_size, int(info.st_mtime)) == (old.size, old.time)
-        if untouched and record is None and not path.startswith("etc/"):
+        if not self.read_all and untouched and record is None and not path.startswith("etc/"):
+            self.trusted_dates = True
             return shipped
         try:
             sha256, md5 = self.digests(path, record is not None or bool(self.old_md5))
@@ -85,7 +98,8 @@ class Disk:
             self.guessed.add(path)
             return "unreadable " + path
         found = "sha256 " + sha256
-        if md5 and "md5 " + md5 in self.old_md5:
+        # An unrelated file with the same bytes may have only an old MD5.
+        if md5 and found != shipped and (family(path), "md5 " + md5) in self.old_md5:
             found = "md5 " + md5
         if record is not None and (md5 == record) != (found == shipped):
             return None  # pacman's record and the package's own list contradict each other.

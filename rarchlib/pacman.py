@@ -52,7 +52,7 @@ def configured(root, config):
 
 def settings(root, db, cache, config) -> Settings:
     root = root.absolute() if root else None
-    config = (config or (root or Path("/")) / "etc/pacman.conf").absolute()
+    config = (config or Path("/etc/pacman.conf")).absolute()
     lines = configured(root, config)
     options, servers, section = {}, {}, None
     for line in lines:

@@ -1,13 +1,15 @@
 """Plans that no pacman would make, damaged lists, and a judge that is asked badly: python3 tests/judge.py"""
 from itertools import permutations
+from pathlib import Path
+from unittest.mock import patch
 from unittest import TestCase, main
 import gzip
 import os
 import random
 import subprocess
 
-from fixtures import B, System, make_package
-from rarchlib import heads, records
+from fixtures import B, RARCH, System, make_package
+from rarchlib import heads, pacman, records
 from rarchlib.disk import word
 from rarchlib.plan import JUDGE, Change, Observation, judge
 from rarchlib.records import Default, Package
@@ -68,6 +70,28 @@ class Judge(TestCase):
 
 
 class Lists(System):
+    def test_root_config(self):
+        other = self.root / "etc/pacman.conf"
+        other.write_text("[options]\nNoUpgrade = usr/lib/unit\n")
+        for option, expected in [(None, Path("/etc/pacman.conf")), (other, other)]:
+            with patch.object(pacman, "configured", return_value=("[options]", f"RootDir = {self.root}")) as read:
+                pacman.settings(self.root, self.db, self.base / "cache", option)
+                read.assert_called_once_with(self.root, expected)
+
+    def test_help_write_error(self):
+        with open("/dev/full", "wb") as full:
+            for flag in ("--help", "-h", "--version"):
+                with self.subTest(flag=flag):
+                    run = subprocess.run([RARCH, flag], stdout=full, stderr=subprocess.PIPE, text=True, timeout=10)
+                    self.assertEqual(run.returncode, 2, run.stderr)
+                    self.assertIn("cannot write", run.stderr)
+                    self.assertNotIn("Exception ignored", run.stderr)
+                    both = subprocess.run([RARCH, flag], stdout=full, stderr=full, timeout=10)
+                    self.assertEqual(both.returncode, 2)
+                    closed = subprocess.run(["sh", "-c", 'exec "$@" >&-', "sh", RARCH, flag],
+                                            stderr=subprocess.PIPE, timeout=10)
+                    self.assertEqual(closed.returncode, 2, closed.stderr)
+
     def test_names_in_an_mtree(self):
         raw = "#mtree\n/set type=file time=5.0\n./a\\040b size=1 sha256digest=aa\n./z\\305\\274 type=link link=q\\040r\n./d type=dir\n"
         found = records.mtree(gzip.compress(raw.encode()))

@@ -113,8 +113,12 @@ def tell(root, change, report, disk, troubles, notes, everything, received, seco
                   "changed would be replaced.", file=sys.stderr)
     if disk.unreadable:
         noun = "file" if disk.unreadable == 1 else "files"
-        print(f"rarch could not read {disk.unreadable} {noun} and used only size and date. "
+        also = " (also for matching files outside /etc)" if disk.trusted_dates else ""
+        print(f"rarch could not read {disk.unreadable} {noun} and relied on size and date{also}. "
               "Check the contents separately. Use --strict for status 2.", file=sys.stderr)
+    elif disk.trusted_dates:
+        print("rarch trusted matching size and date for some files outside /etc. "
+              "Use --strict to check their contents.", file=sys.stderr)
     for note in notes:
         print(f"pacman: {note}", file=sys.stderr)
     for trouble in troubles[:SHOWN]:

@@ -21,7 +21,9 @@ Python: tested, not proved.
 | Dividing a plan into groups keeps the answers for all 8,076 combinations, competing claims and links | tests | `batches.py` |
 | The answer for a file is about what was seen at that file, and not at another | proof for the judge | `reported` in `review/proofs` |
 | An edit in a file that the same package lists as a backup before and after stays under its name | proof for the table | `backup_stays` |
-| An edit outside `/etc` is found if it changed the size or the date | tests | `upgrade.py: test_outside_etc` |
+| An edit outside `/etc` is found if it changed the size or the date. With `--strict`, readable files are checked by content even if both match. Otherwise rarch warns once when it relies on a match | tests | `upgrade.py: test_outside_etc`, `test_same_size_and_date`, `test_strict_mixed_digests` |
+| `--root` uses the host's `/etc/pacman.conf` unless `--config` names another file | tests | `judge.py: test_root_config` |
+| Writing help or version to a full device gives status 2 | tests | `judge.py: test_help_write_error` |
 | When an edit survives only in an existing `.pacnew`, the `off` line names that file | tests | `upgrade.py: test_copy_survives` |
 | A half-merged `.pacnew` that goes is named | tests, proof for the table | `upgrade.py: Beside` |
 | A link in place of a package's folder is named, and the edits behind it | tests | `upgrade.py: test_folder_behind_a_link` |
@@ -85,7 +87,7 @@ pacman alone wrote them. See `upgrade.py: test_untouched_default_outlives_two_pa
 - **That the upgrade is the one that was asked about.** Between the answer and `pacman -Syu` a server can get newer packages. Ask right before.
 - **What install scripts and hooks do.** Read `/usr/share/libalpm/hooks` and the package's `.INSTALL` if it matters.
 - **Modes, owners, access lists.** pacman sets them as the package has them. Not reported.
-- **An edit in `/usr` with the old size and date**, as after `touch -r`.
+- **Without `--strict`, an edit in `/usr` with the old size and date**, as after `touch -r`.
 - **The contents of an unreadable file.** Even in `/etc`, rarch can miss an edit with the old size and date. It counts denied reads on standard error even without `--strict`.
 - **A `.pacnew` in a folder that only root can open.** rarch says how many files are in such folders.
 - **What the merge should be.** Use `pacdiff`.

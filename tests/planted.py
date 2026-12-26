@@ -28,6 +28,12 @@ PROOFS = [
 
 # The same for the parts in Python, and the test that has to notice.
 TESTS = [
+    ("strict reads matching files", "rarchlib/command.py", "read_all=args.strict", "read_all=False",
+     "upgrade.Edits.test_same_size_and_date"),
+    ("root keeps the host configuration", "rarchlib/pacman.py", 'config or Path("/etc/pacman.conf")',
+     'config or (root or Path("/")) / "etc/pacman.conf"', "judge.Lists.test_root_config"),
+    ("help flushes before exit", "rarchlib/command.py", "parser = Parser(", "parser = ArgumentParser(",
+     "judge.Lists.test_help_write_error"),
     ("strict counts hidden backups", "rarchlib/answer.py", "hidden or scripts", "scripts",
      "upgrade.Edits.test_folder_that_only_root_can_open"),
     ("strict reaches the report", "rarchlib/command.py", "strict=args.strict", "strict=False",

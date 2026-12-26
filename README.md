@@ -89,6 +89,11 @@ preview covers only files touched by the selected packages.
 Run `rarch --strict` to check the next upgrade or `rarch --strict FOLDER` to
 check local packages. Add `--all` to show more lines with either command.
 
+If you edit a file outside `/etc` and restore its date, a change that keeps
+the same size can go unnoticed. By default rarch warns once on standard
+error when it relies on matching size and date. Use `--strict` to compare
+the contents of readable files even when both match.
+
 | Exit status | Meaning |
 |---|---|
 | 0 | rarch reports no `lost`, `off` or `refuse`. There may be `merge` or `back`. Without `--strict`, the warnings below can also give 0 |
@@ -107,9 +112,12 @@ Merge advice, a matching `.pacnew` and download statistics leave the status alon
 Even at 0, review hooks and any edits rarch could have missed. Check the
 plan again before upgrading. A later transaction may differ.
 
+A failed write of the report, help or version gives status 2.
 After Ctrl-C the shell usually reports 130. Run the upgrade separately after reading the answer.
 
 `./rarch FOLDER` previews the package files in a folder instead. The options `--root`, `--dbpath`, `--cachedir` and `--config` have the same meaning as in pacman.
+Like pacman, `rarch --root "$root"` reads the host's `/etc/pacman.conf`.
+To use the other system's rules, pass `--config "$root/etc/pacman.conf"` to both programs.
 
 For a local AUR build, give rarch a folder containing just the finished
 archives you intend to install together. Folder mode skips dependency resolution and removals.
@@ -122,6 +130,7 @@ Check again if the package set, repository data or file rules change.
 - It reads pacman's lists and the files that the upgrade touches. The servers see the requests for lists and package names. rarch does not send them your file contents.
 - It fetches fresh lists from the servers in `pacman.conf`. For each package missing from the cache it reads the start of the archive to get the list of files. In the example, 194 packages took 15 MB and **12 to 38 s**. The terminal shows progress and which server it waits for.
 - Without the downloads, a check with 2,500 installed packages and 900 upgrades took 8 s and 56 MiB of memory ([`tests/scale.py`](tests/scale.py)).
+- On a synthetic system with 1,000 installed packages and 194 local upgrades, `--strict` added 0.56 s (3.05 s versus 2.49 s). It read 23,278 more files of 16 KiB each, about 364 MiB. These are medians of seven runs with warm caches. Larger files or a cold disk can take longer.
 - It works in a folder in `$TMPDIR`, usually `/tmp`, and deletes it, also after Ctrl-C, but not after `kill -9`.
 
 ## Guarantees
@@ -137,7 +146,7 @@ A small program decides the outcome for each file. It is written in [Rattle](htt
 ## Limits
 
 - Install scripts and hooks can change files too. rarch doesn't foresee that.
-- Outside `/etc`, rarch can skip reading a file with the package's size and modification time. Even `--strict` can miss such an edit. In `/etc` it checks readable regular files by content.
+- Without `--strict`, rarch can skip reading a file outside `/etc` with the package's size and modification time. In `/etc` it checks readable regular files by content.
 - Changed modes and owners aren't reported, only contents and links.
 - A file that only root can read counts as edited if its size or date changed. Otherwise rarch can miss the edit. In a folder only root can open, pacman may overwrite a pending `.pacnew` without rarch listing it.
 - rarch trusts the package lists. It does not check package signatures or read through each archive to check for damage.

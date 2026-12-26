@@ -2,6 +2,12 @@
 
 ## 0.3.1 - 2026-12-26
 
+- `--strict` could miss an edit outside `/etc` and return 0 when pacman
+  would replace the file. It now reads the contents even when the size and
+  date match. A default run warns once if it relies on these matches.
+- `--root` now reads the host's `/etc/pacman.conf`, as pacman does. Use
+  `--config` to choose another file for both commands.
+- If writing help or the version fails, rarch now returns 2.
 - An `off` line could point to a missing `.pacsave` when the edit survived
   in an existing `.pacnew`. It now names a file that keeps the edit.
   Run the preview again before looking for the copy.

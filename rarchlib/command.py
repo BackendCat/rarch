@@ -19,8 +19,35 @@ VERSION = "0.3.1"
 ERRORS = (*heads.ERRORS, subprocess.SubprocessError, sqlite3.Error, OverflowError)
 
 
+def write_error(error, what):
+    # Python retries a failed flush at exit, overriding the status with 120.
+    with open(os.devnull, "wb") as sink:
+        if sys.stdout is not None:
+            os.dup2(sink.fileno(), sys.stdout.fileno())
+        if sys.stderr is not None and not isinstance(error, BrokenPipeError):
+            try:
+                print(f"rarch: cannot write {what}. {error}", file=sys.stderr, flush=True)
+            except OSError:
+                os.dup2(sink.fileno(), sys.stderr.fileno())
+    return 2
+
+
+class Parser(ArgumentParser):
+    def _print_message(self, message, file=None):
+        # argparse ignores write errors and exits immediately after help or version.
+        if file is not sys.stdout:
+            return super()._print_message(message, file)
+        try:
+            file.write(message)
+            file.flush()
+        except OSError as error:
+            self.exit(write_error(error, "to standard output"))
+
+
 def main():
-    parser = ArgumentParser(
+    if sys.stdout is None:
+        return write_error(OSError("The stream is closed."), "to standard output")
+    parser = Parser(
         prog="rarch", description="Before pacman -Syu: which of your edits to installed files "
         "would it replace or put out of use? Reads only.",
         epilog="Run rarch --strict or rarch --strict FOLDER to get status 2 for the warnings above. "
@@ -32,9 +59,10 @@ def main():
                         help="ask about the packages in this folder, as for pacman -U FOLDER/*, instead of -Syu")
     parser.add_argument("--all", action="store_true", help="list each edit, also those that stay as they are")
     parser.add_argument("--strict", action="store_true",
-                        help="return 2 for files in inaccessible folders, denied reads, package install scripts, "
+                        help="read files even when size and date match. Return 2 for files in inaccessible "
+                        "folders, denied reads, package install scripts, "
                         "reported pacman plan warnings or a pacman version outside 7.1")
-    parser.add_argument("--root", type=Path, help="another system, as in pacman --root")
+    parser.add_argument("--root", type=Path, help="another system, still using the host /etc/pacman.conf unless you give --config")
     parser.add_argument("--dbpath", type=Path, help="as in pacman --dbpath")
     parser.add_argument("--cachedir", type=Path, help="as in pacman --cachedir")
     parser.add_argument("--config", type=Path, help="as in pacman --config")
@@ -75,7 +103,7 @@ def check(args, work, progress):
     def holds(path):
         return pacman.matches(options.hold, path)
 
-    disk = Disk(options.root)
+    disk = Disk(options.root, read_all=args.strict)
     report = answer.Report()
     with closing(Lists(work, holds)) as lists:
         installed = records.local(options.db, progress, lists.defer)
@@ -104,12 +132,7 @@ def check(args, work, progress):
         sys.stdout.flush()
         return status
     except OSError as error:
-        # Python retries a failed flush at exit, overriding the status with 120.
-        with open(os.devnull, "wb") as sink:
-            os.dup2(sink.fileno(), sys.stdout.fileno())
-        if not isinstance(error, BrokenPipeError):
-            print(f"rarch: cannot write the report. {error}", file=sys.stderr)
-        return 2
+        return write_error(error, "the report")
 
 
 def staged(folder, progress, keep):

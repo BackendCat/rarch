@@ -31,6 +31,28 @@ class Edits(System):
         self.upgrade(1, [("lost", "usr/lib/unit")], {})
         self.assertEqual((self.root / "usr/lib/unit").read_text(), "old")
 
+    def test_same_size_and_date(self):
+        files = {"usr/lib/unit": "old", "usr/lib/other": "old"}
+        self.install(files=files)
+        self.publish(self.new(files=dict.fromkeys(files, "new")))
+        path = self.root / "usr/lib/unit"
+        path.write_text("own")
+        os.utime(path, (TIME, TIME))
+        for args in [(), (self.base / "repo",)]:
+            self.assertEqual(self.rarch(0, *args), [])
+            self.assertEqual(self.errors.count("size and date"), 1)
+            self.assertIn("--strict", self.errors)
+            self.assertEqual([row[:2] for row in self.rarch(1, "--strict", *args)], [("lost", "usr/lib/unit")])
+            self.assertNotIn("size and date", self.errors)
+        pacman(self.base, "-Syu")
+        self.assertEqual(path.read_text(), "new")
+
+    def test_strict_mixed_digests(self):
+        self.install(files={"usr/lib/unit": "old"})
+        self.install("two", files={"usr/lib/other": "old"}, mtree="md5")
+        self.publish(self.new(files={"usr/lib/unit": "new"}), self.new("two", files={"usr/lib/other": "new"}))
+        self.assertEqual(self.rarch(0, "--strict"), [])
+
     def test_backup(self):
         self.install(extra=B)
         self.put("etc/x", "edit")
@@ -155,8 +177,8 @@ class Edits(System):
         self.assertEqual((self.root / "etc/x").stat(), before)
 
     def test_strict_unreadable_file(self):
-        self.install()
-        self.publish(self.new())
+        self.install(files={"etc/x": "old", "usr/lib/unit": "old"})
+        self.publish(self.new(files={"etc/x": "new", "usr/lib/unit": "new"}))
         path = self.root / "etc/x"
         self.put("etc/x", "own")
         path.chmod(0)
@@ -169,7 +191,8 @@ class Edits(System):
                 self.assertEqual("lost    " in reply.stdout, date != TIME)
                 self.assertNotIn("etc/x", reply.stderr)
                 self.assertIn("could not read 1 file", reply.stderr)
-                self.assertIn("size and date", reply.stderr)
+                self.assertEqual(reply.stderr.count("size and date"), 1)
+                self.assertEqual("outside /etc" in reply.stderr, not flags)
                 self.assertIn("--strict", reply.stderr)
 
     def test_folder_that_only_root_can_open(self):
