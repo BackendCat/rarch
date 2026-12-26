@@ -89,6 +89,7 @@ def proofs():
 
 def tests():
     failed = 0
+    env = {name: value for name, value in os.environ.items() if name != "RARCH"}  # Else the tests ask a rarch without the fault.
     for promise, file, old, new, name in TESTS:
         with TemporaryDirectory() as folder:
             copy = Path(folder) / "rarch"
@@ -97,8 +98,8 @@ def tests():
             for planted in (False, True):
                 if planted:
                     plant(copy, file, old, new)
-                reply = subprocess.run([sys.executable, "-B", "-m", "unittest", name], cwd=copy / "tests", text=True, capture_output=True,
-                                       timeout=300)
+                reply = subprocess.run([sys.executable, "-B", "-m", "unittest", name], cwd=copy / "tests", env=env, text=True,
+                                       capture_output=True, timeout=300)
                 outcomes.append(reply.returncode)
             found = outcomes[0] == 0 and outcomes[1] != 0
             failed += not found

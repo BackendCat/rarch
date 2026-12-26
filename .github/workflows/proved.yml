@@ -83,4 +83,6 @@ jobs:
       - name: Tests in a container
         env:
           FOLDER: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && '/home/tester/packages' || '' }}
-        run: docker run --rm --privileged -e FOLDER -v "$PWD:/rarch:ro" archlinux:base-devel /rarch/tests/container.sh
+        run: >-
+          docker run --rm --security-opt seccomp=unconfined --security-opt apparmor=unconfined --security-opt systempaths=unconfined
+          -e FOLDER -v "$PWD:/rarch:ro" archlinux:latest /rarch/tests/container.sh
