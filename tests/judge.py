@@ -1,15 +1,11 @@
 """Plans that no pacman would make, damaged lists, and a judge that is asked badly: python3 tests/judge.py"""
 from itertools import permutations
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from unittest import TestCase, main
 import gzip
 import os
 import random
 import subprocess
-import sys
 
-sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]
 from fixtures import B, System, make_package
 from rarchlib import heads, records
 from rarchlib.disk import word

@@ -20,6 +20,7 @@ SHOWN = 10
 def tell(root, change, answers, disk, troubles, notes, everything, received, seconds):
     lines = defaultdict(list)
     unseen = defaultdict(int)
+    hidden = 0
     for path, found in answers.items():
         if isinstance(found, Outcome):
             for kind, name, text in judged(path, found, change):
@@ -32,6 +33,7 @@ def tell(root, change, answers, disk, troubles, notes, everything, received, sec
         elif found == "Unobserved":
             if path in change.leaves and not stays(path, change):
                 unseen[path.rpartition("/")[0]] += 1
+            hidden += path in change.leaving and stays(path, change)
         elif found in ("Overlap", "Unknown"):
             if found == "Overlap" or path.rpartition("/")[0] not in disk.closed:
                 lines["unknown"].append((path, REASONS.get(found) or doubt(path, change)))
@@ -66,6 +68,9 @@ def tell(root, change, answers, disk, troubles, notes, everything, received, sec
     scripts = sum(p.script for p in change.new.values())
     if scripts:
         print(f"{scripts} of them run a script of their own, and rarch can't foresee what it changes.", file=sys.stderr)
+    if hidden:
+        print(f"{hidden} files are in folders that only root can open. An edit there stays, but a .pacnew that you "
+              "changed would be replaced.", file=sys.stderr)
     for note in notes:
         print(f"pacman: {note}", file=sys.stderr)
     for trouble in troubles[:SHOWN]:

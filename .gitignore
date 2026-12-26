@@ -1,6 +1,7 @@
-.cache/
-/rarchlib/judge
-bazel-*
-__pycache__/
+/.cache/
+/.scratch/
+/bazel-*
 /MODULE.bazel.lock
+/rarchlib/judge
 /tests/work/
+__pycache__/

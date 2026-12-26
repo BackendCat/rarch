@@ -1,168 +1,111 @@
-before you upgrade, it lists which of your own edits in /etc and which unmerged .pacnew or .pacsave files this upgrade would replace, and which are safe.
-
 # rarch
 
-In a two-package upgrade we saw pacman silently replace an edited
-backup when the next owner supplied an ordinary file. The preview said
+Run it before `pacman -Syu` on Arch Linux. It names the edits you made to installed files that this upgrade would replace, delete or put out of use.<br>
+It only reads, runs as an ordinary user, and needs seconds.
 
-```text
-lost  'etc/x'  zzone (backup) -> zztwo (plain)  save a copy before upgrading
+[![proved build](https://github.com/BackendCat/rarch/actions/workflows/proved.yml/badge.svg)](https://github.com/BackendCat/rarch/actions/workflows/proved.yml)
+[![platform: x86-64 Arch Linux](https://img.shields.io/badge/platform-x86--64%20Arch%20Linux-e9a93c)](#limits)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+## Example
+
+```console
+$ rarch
+194 packages to upgrade. They touch 8 of your edits: 3 lost, 2 put out of use, 2 to merge, 1 unchanged.
+lost    /etc/avahi  your link to ../srv/dotfiles/avahi, pacman puts a folder in its place
+lost    /etc/makepkg.conf.pacnew  pacman 7.1.0.r9.g54d9411-4 replaces it, with your changes in it
+lost    /usr/lib/systemd/system/nginx.service  nginx 1.30.9-1 replaces it
+off     /etc/avahi/avahi-daemon.conf  it stays behind the link /etc/avahi, which goes away
+off     /etc/pam.d/groupmems  shadow 4.20.5.arch1-1 has no such file, yours goes to groupmems.pacsave
+back    /etc/xdg/autostart/at-spi-dbus-bus.desktop  you deleted it, at-spi2-core 2.62.2-1 brings it back
+merge   /etc/makepkg.conf  pacman 7.1.0.r9.g54d9411-4 puts its default in makepkg.conf.pacnew
+merge   /etc/ssh/sshd_config  openssh 10.6p2-1 puts its default in sshd_config.pacnew
+Keep a copy first: mkdir -p ~/before-2026-12-26 && cp -a --parents -t ~/before-2026-12-26 /etc/avahi /etc/makepkg.conf.pacnew /usr/lib/systemd/system/nginx.service
 ```
 
-If the second owner also marks the file as a backup, the edit stays
-and the incoming file goes to `etc/x.pacnew`. That can erase a pending
-merge. An unedited backup upgrade can even **delete** that side file.
+This is a system of June 2026 with a few edits, asked in December. [`tests/live.sh`](tests/live.sh) builds it, asks, lets pacman do the upgrade, and checks each line.
 
-Run as an ordinary user. Use a [built copy](#build) with the matching
-judge. The launcher alone is insufficient. This is a preview. It
-cannot bind a later transaction. Treat **incomplete** as a stop.
+pacman itself warns about two of these, `groupmems` and `sshd_config`, and only while it writes. The rest happens without a word.
 
-## Try it offline
+pacman keeps an edit only in files that their package lists as a backup. Of the 6,955 files in `/etc` that Arch upgraded between 2026-06-01 and 2026-12-20, 4,668 aren't listed, and nothing in `/usr` is. Where a program allows it, put your settings into a file of your own: `systemctl edit nginx` leaves the package's unit alone.
 
-On x86-64 Arch Linux, from a built tree or bundle, run
+## Install
 
 ```sh
-work=$(mktemp -d)
-base="$work/demo"
-fakeroot python3 tests/example.py "$base"
-./rarch check "$base/incoming" --root "$base/root" \
-    --dbpath "$base/db" --config "$base/pacman.conf"
+curl -fLO https://github.com/BackendCat/rarch/releases/download/v0.1.0/rarch-0.1.0-linux-x86_64.tar.gz
+gh attestation verify rarch-0.1.0-linux-x86_64.tar.gz --repo BackendCat/rarch \
+  --signer-workflow BackendCat/rarch/.github/workflows/release.yml --source-ref refs/tags/v0.1.0
+tar -xf rarch-0.1.0-linux-x86_64.tar.gz
+rarch-0.1.0-linux-x86_64/rarch
 ```
 
-The fixture installs invented packages inside the new directory and
-edits one file. Expect the loss above. The preview leaves the edit
-intact. Paths in the output are quoted and relative to the chosen root.
+The second command is optional: it asks GitHub whether [this workflow](.github/workflows/release.yml) made the archive, and needs [gh](https://cli.github.com). Keep the folder together. A link from `~/.local/bin` to `rarch` works.
 
-## Check an upgrade
+It needs `python` and `fakeroot`. There is no AUR package yet. [CONTRIBUTING.md](CONTRIBUTING.md) says how to build it.
 
-```sh
-./rarch check
-./rarch check --download
-./rarch check ./staged
-```
+## Reading the answer
 
-Without a folder, rarch refreshes sync databases in temporary storage
-and uses a private copy of the installed database, as in a checkupdates
-workflow. It compares pacman's ordered `-Su --print` list with the
-package list at confirmation, including actual removals. It accepts
-default replacement answers and declines installation. Unsupported
-questions or inconsistent plans make the check incomplete.
+| Word | What pacman will do |
+|---|---|
+| `lost` | Your bytes are gone from this file and from the `.pacnew` and `.pacsave` beside it. The last line of the answer copies these files |
+| `off` | Your bytes are kept under another name, and the program reads the package's file |
+| `refuse` | Stop before it writes, for instance as a file is in the way |
+| `unknown` | rarch can't tell. It says why |
+| `back` | Bring back a file that you deleted |
+| `merge` | Keep your file and put the new default beside it. `pacdiff` helps afterwards |
+| `stays` | Leave your file as it is. Only shown with `--all` |
 
-The default reads target archives from the configured caches. Use
-`--cache DIR` to select one cache, or `--download` to fetch missing
-targets into the temporary cache. A private refresh can contact the
-configured servers even without `--download`. Private downloads run
-as the calling user. The private configuration omits a configured
-DownloadUser for an unprivileged caller. Pacman retains the configured
-signature policy. rarch checks archive identities, lengths and SHA-256
-against sync records. It does no independent signature verification.
+| Exit status | Meaning |
+|---|---|
+| 0 | Nothing is `lost`, `off` or in the way |
+| 1 | Something is |
+| 2 | No answer, or not a complete one. Standard error says what wasn't checked |
 
-A folder selects every staged archive in filename order. It bypasses
-sync, download and dependency resolution. Same-name entries retire
-their old versions. No other removal is assumed. Detached signatures
-are ignored. A staged plan can omit upgrades or include a package that
-pacman would refuse. Its result applies only to the listed subset.
+So `rarch && sudo pacman -Syu` stops when there is something to read. Ask right before the upgrade, since newer lists can bring other packages.
 
-Both modes need readable installed records, file policy and affected
-files. Use `--config FILE`, `--root DIR` and `--dbpath DIR` to select
-another installation. The default config is `etc/pacman.conf` under
-the requested root, or `/etc/pacman.conf`. Other defaults come from
-pacman-conf. Check the printed roots, policies, snapshot hashes, targets
-and removals. Run the check again after any refresh or change to the
-plan or disk. Avoid concurrent package operations.
+`rarch FOLDER` asks about the package files in a folder instead, such as those that an AUR helper built. `--root`, `--dbpath`, `--cachedir` and `--config` are those of pacman.
 
-## Reading a result
+## What it reads, fetches and leaves
 
-* **lost** means private bytes would disappear from the file and its
-  side files. Copy them somewhere outside that family before approving.
-* **kept beside** gives the destination of an incoming default, a saved
-  edit or a rotated save. Use pacdiff after installation to review merges.
-* **safe** means the bytes remain or a package supplies them. The notice
-  distinguishes a removed name from unchanged contents. An ordinary
-  unchanged default usually gets no line.
-* **unknown** means evidence is missing or the operation is outside the
-  [observed file rules](docs/files.md). Other results on an incomplete
-  plan describe the readable subset only.
+- It reads pacman's lists and the files that the upgrade touches. Nothing about them leaves the computer.
+- From the servers in your `pacman.conf` it fetches newer package lists, and the start of each package, where its file list stands. 194 packages took **12 s and 15 MB**.
+- It works in a folder in `/tmp` and deletes it, also after Ctrl-C. After `kill -9`, delete `/tmp/rarch-*` yourself.
+- It refuses to run as root, and a test runs it where only its own folder can be written.
 
-### Exit status
+## Guarantees
 
-| Code | Meaning | Caller action |
-| --- | --- | --- |
-| 0 | Clear in this model, possibly with preservation or policy notices | Check the snapshot still applies |
-| 1 | Review a loss, conflict or version transition | Stop and inspect the named findings |
-| 2 | Incomplete, even if other findings are shown | Stop and obtain the missing evidence |
+The decision for each file is made by a small program in [Rattle](https://github.com/anthropics/rattle), a language whose compiler checks proofs. In a build with proofs, for every plan and every state of the disk:
 
-Clear does not guarantee that pacman will accept the transaction.
-No hook ships. A possible pre-transaction hook would compare the
-actual ordered archives, removals and policy with a reviewed snapshot,
-check the files again and abort on mismatch or either stop status.
-A list of target names alone cannot establish this. Running a fresh
-resolver under the transaction lock would check a different plan.
+- `lost` is said exactly if [the table](docs/files.md) leaves your bytes nowhere among the file, its `.pacnew` and its `.pacsave`.
+- Each file that the plan touches gets one answer. One that wasn't looked at is named as such.
+- An edit in a file that the same package lists as a backup before and after stays in place.
 
-## Scope and proof
+**The proofs hold for the table, not for pacman.** Tests hold the table against pacman 7.1: 8,076 combinations, 31 real packages with 20 sets of edits, and a whole system. The part that reads lists and files is in Python, and tested, not proved. [Every promise](docs/guarantees.md) has its row.
 
-The byte check covers affected regular files under `etc/`, marked
-backups, held files and the side names in the rule. It trusts recorded
-backup MD5 and uses local gzip mtree MD5 for ordinary defaults. An
-unavailable comparison, a link in a byte operation or an unsupported
-archive can make the result incomplete. A missing observation and a
-file observed to be absent are different inputs. Earlier numbered saves
-are outside the byte count. A package claim on a numbered rotation
-is grounds for an incomplete check.
+## Limits
 
-Given typed per-owner entries and observations, the Rattle code derives
-paths, parents and side claims. The AnTT proofs cover unique decisions
-with all claims, the link between a decided path and its observed file
-family, and both directions of the loss test. See
-`paths/specs/Lib.antt`, `review/proofs/Lib.antt` and
-`files/proofs/Lib.antt` in the source tree. The table is a model
-tested against pacman 7.1.0 and libalpm 16.0.1. The proofs assume that
-model. Selection, decoding, hash equality, policy matching, OS reads,
-the wire protocol and printed messages remain outside the proofs.
+- Install scripts and hooks can change files too. rarch says how many packages have a script, not what it does.
+- In `/usr` a file with the size and date that the package gave it counts as unedited. `/etc` is read in full.
+- Changed modes and owners aren't reported, only contents and links.
+- A file that only root can read counts as edited if its size or date changed.
+- It believes the servers about the lists. Packages in pacman's cache are read from there.
+- AUR packages aren't part of `pacman -Syu`, and so not of the answer.
+- With another pacman than 7.1 it says that it wasn't tested with it.
 
-Ownership checks cover collisions, incompatible path types, directory
-transfers and paths through links. Results also flag downgrades and
-same-version changes of file lists or trusted archive hashes. Supply
-`--history FILE` with independent lines of the form
-`name installed-version lowercase-sha256`. Without equality evidence
-a reinstall can give Unverified even for a replay. The version proof
-starts with normalized runs. Use pairwise comparisons only. The strict
-cycle `1.-1 < 1.1-1 < 1..a-1 < 1.-1` occurs in vercmp too.
+## Compared to
 
-Use trusted configuration and stable paths. The reader accepts local
-database version 9 and a subset of tar with regular files, directories
-and relative link entries. It rejects absolute links, hard links,
-special members, PAX extensions, privilege bits and .INSTALL. Per archive
-limits include 2 GiB input, 8 GiB expanded data, one million members
-including metadata and 4 MiB per metadata record. Installed line lists
-cannot disambiguate a filename containing a newline. Hook and script
-effects, mount aliases, failed writes and changes after observation
-are outside the model.
+- [etckeeper](https://etckeeper.branchable.com) commits `/etc` before each upgrade, and so brings back what was lost there. If you want one tool only, take that. It doesn't warn, and doesn't cover `/usr`.
+- `pacdiff` from pacman-contrib merges `.pacnew` files afterwards. rarch doesn't merge.
+- [Pacsea](https://github.com/Firstp1ck/Pacsea), an interface for packages, marks files that may get a `.pacnew` before an install, edited or not.
+- [aconfmgr](https://github.com/CyberShadow/aconfmgr) writes down all changes to a system, so that you can make it again.
 
-## Build
+## Documentation
 
-Use x86-64 Linux, Rattle at 3237c14 and Bazel 9.3.1. Point
-`.cache/rattle` at the upstream rattle subdirectory. Build
-`//cli:judge` with proofs and put the executable at `.cache/judge`.
-The binary is a build product, absent from Git. For a separate copy,
-run `make bundle DIR=./rarch-local` in the source tree. The destination
-must be new. Keep the whole directory together, including `.cache`.
+- [docs/guarantees.md](docs/guarantees.md): each promise, and whether a proof or a test holds it
+- [docs/files.md](docs/files.md): what pacman does to one file, as a table
+- [docs/hook.md](docs/hook.md): why there is no pacman hook, and what one would have to do
+- [CHANGELOG.md](CHANGELOG.md)
 
-Runtime needs Python 3.11 or newer, pacman, pacman-conf, fakeroot for
-private refreshes, and zstd, gzip or xz for the corresponding compressed
-inputs. For the source tests also have repo-add and vercmp available.
-Run them in disposable storage.
+## License
 
-```sh
-export PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=cli
-python3 tests/versions.py .cache/judge
-python3 tests/owners.py
-python3 tests/history.py
-python3 tests/readers.py
-fakeroot python3 tests/outcomes.py
-fakeroot python3 tests/objects.py
-fakeroot python3 tests/command.py
-fakeroot python3 tests/upgrade.py
-```
-
-The files in this repository are under the [MIT license](LICENSE).
+[MIT](LICENSE)

@@ -1,0 +1,14 @@
+#!/bin/bash
+# All tests that need no network, on Arch Linux as an ordinary user. RARCH names another rarch than the one of this folder.
+# With a folder: also those with real packages, which it keeps there (3 GB, about fifteen minutes the first time).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export PYTHONDONTWRITEBYTECODE=1
+python3 tests/readme.py
+python3 tests/judge.py
+python3 tests/outcomes.py
+python3 tests/upgrade.py
+if [ $# -gt 0 ]; then
+  python3 tests/real.py "$1/real"
+  tests/live.sh "$1/live"
+fi

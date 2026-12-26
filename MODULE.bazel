@@ -1,3 +1,5 @@
+"""rarch: which of your edits would the next upgrade of an Arch Linux system undo?"""
+
 module(
     name = "rarch",
     version = "0.1.0",
@@ -6,5 +8,5 @@ module(
 bazel_dep(name = "rattle")
 local_path_override(
     module_name = "rattle",
-    path = ".cache/rattle",
+    path = ".cache/upstream/rattle",  # .bazelrc has this path too.
 )

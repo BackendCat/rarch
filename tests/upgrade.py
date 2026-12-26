@@ -120,6 +120,23 @@ class Edits(System):
         self.assertEqual((self.root / "etc/x").stat(), before)
 
 
+    def test_folder_that_only_root_can_open(self):
+        self.install(files={"etc/x": "old", "etc/shut/kept": "old"}, extra="backup = etc/shut/kept\n")
+        self.put("etc/shut/kept", "edit")
+        self.publish(self.new(files={"etc/x": "new", "etc/shut/kept": "new"}, extra="backup = etc/shut/kept\n"))
+        (self.root / "etc/shut").chmod(0)
+        self.addCleanup((self.root / "etc/shut").chmod, 0o755)
+        self.assertEqual(self.rarch(0), [])
+        self.assertIn("1 files are in folders that only root can open", self.errors)
+
+    def test_ordinary_file_where_only_root_can_look(self):
+        self.install(files={"etc/x": "old", "etc/shut/plain": "old"})
+        self.publish(self.new(files={"etc/x": "new", "etc/shut/plain": "new"}))
+        (self.root / "etc/shut").chmod(0)
+        self.addCleanup((self.root / "etc/shut").chmod, 0o755)
+        self.assertEqual([line[:2] for line in self.rarch(2)], [("unknown", "etc/shut")])
+
+
 class Beside(System):
     """The .pacnew and .pacsave files that somebody still wants to read."""
 

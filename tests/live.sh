@@ -9,6 +9,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$1/cache"
 folder=$(cd "$1" && pwd)
 root=$folder/root
+rarch=${RARCH:-$here/../rarch}
 export LC_ALL=C.UTF-8
 
 as_root() { unshare --map-auto --map-root-user --mount --pid --fork bash -euc "$1" bash "$root" "$folder"; }
@@ -38,7 +39,7 @@ mkdir -p "$folder/empty"
 
 pacman_as_root june "-Sy base openssh nginx cups sudo networkmanager fontconfig avahi postfix dnsmasq at-spi2-core man-db nano \
   vim gtk3 python texinfo docbook-xml mkinitcpio polkit bluez"
-"$here/../rarch" --all --config "$folder/ask.conf" > "$folder/quiet.txt" || fail "an alarm on a system without edits"
+"$rarch" --all --config "$folder/ask.conf" > "$folder/quiet.txt" || fail "an alarm on a system without edits"
 [ "$(wc -l < "$folder/quiet.txt")" = 1 ] || fail "$(cat "$folder/quiet.txt")"
 
 as_root 'cd "$1"
@@ -54,7 +55,7 @@ as_root 'cd "$1"
   ln -s ../srv/dotfiles/avahi etc/avahi
   echo "# own" >> srv/dotfiles/avahi/avahi-daemon.conf'
 status=0
-"$here/../rarch" --config "$folder/ask.conf" > "$folder/said.txt" || status=$?
+"$rarch" --config "$folder/ask.conf" > "$folder/said.txt" || status=$?
 [ $status = 1 ] || fail "status $status instead of 1"
 sed -i -e "s#$root/#/#g" -e "s/before-[0-9-]*/before-DATE/g" "$folder/said.txt"
 diff "$here/live.txt" "$folder/said.txt" || fail "another answer than in live.txt"

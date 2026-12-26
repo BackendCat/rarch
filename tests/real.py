@@ -15,14 +15,12 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]
+from fixtures import RARCH, make_package
 from rarchlib import heads
 from rarchlib.pacman import plan, settings
 from rarchlib.records import local
-from fixtures import make_package
 
 HERE = Path(__file__).resolve().parent
-RARCH = [HERE.parent / "rarch", "--all"]
 MINE = "# mine\n"
 
 
@@ -225,7 +223,7 @@ def main(folder):
         for edit in edits:
             edit(case / "root")
         before = everything(case / "root")
-        reply = subprocess.run([*RARCH, "--config", case / "pacman.conf"],
+        reply = subprocess.run([RARCH, "--all", "--config", case / "pacman.conf"],
                                text=True, capture_output=True, timeout=300)
         if everything(case / "root") != before:
             sys.exit("rarch changed a file")

@@ -7,9 +7,12 @@ import gzip
 import hashlib
 import os
 import subprocess
+import sys
 import tarfile
 
-RARCH = Path(__file__).resolve().parent.parent / "rarch"
+# The tests in the workflow run on the program out of the archive.
+RARCH = Path(os.environ.get("RARCH", Path(__file__).resolve().parent.parent / "rarch")).resolve()
+sys.path.insert(0, str(RARCH.parent))
 TIME = 1700000000
 B = "backup = etc/x\n"
 
