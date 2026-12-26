@@ -68,10 +68,7 @@ missing observation differently from an observed absence.
   side name can also disappear. File ownership is a separate check.
   Evidence of equality is trusted, including the installed backup record.
 
-`python3 tests/outcomes.py` tries all of this: both flags, both policies, equal and different defaults, a missing, old, new and
-edited file, what lies beside it, and both orders of a hand-over. These are 8,076 rows, one for each way in which the contents
-can be equal or not. For each it compares its own reading of the table, the judge, and what pacman leaves. P and S are absent,
-equal to one of the others, or different.
+`python3 tests/outcomes.py` compares the table, judge and pacman across 8,076 combinations of backup flags, policies, contents and handover orders. It skips unowned ordinary files that block installation.
 
 ## A link instead of a file
 
