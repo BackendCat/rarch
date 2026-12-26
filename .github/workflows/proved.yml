@@ -76,6 +76,10 @@ jobs:
           name: release
           path: .scratch/release
 
+      # Ubuntu denies them to ordinary users. bwrap and tests/live.sh need them.
+      - name: Allow user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - name: Tests in a container
         env:
           FOLDER: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && '/home/tester/packages' || '' }}
