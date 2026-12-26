@@ -176,7 +176,7 @@ A small program decides the outcome for each file. It is written in [Rattle](htt
 
 ## Compared to
 
-- [etckeeper](https://etckeeper.branchable.com) can commit `/etc` before each upgrade so you can restore files from that commit. It doesn't warn, and doesn't cover `/usr`.
+- [etckeeper](https://etckeeper.branchable.com) can commit tracked edits before transactions touching `etc/*` or stop on uncommitted changes.
 - `pacdiff` from pacman-contrib merges `.pacnew` files afterwards.
 - [Pacsea](https://github.com/Firstp1ck/Pacsea), an interface for packages, marks files that may get a `.pacnew` before an install, edited or not.
 - On Debian and Ubuntu, `dpkg` normally asks about locally changed conffiles when a new version changes them too. [`debsums -c`](https://manpages.debian.org/stable/debsums/debsums.1.en.html) lists changed files with recorded checksums.
