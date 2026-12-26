@@ -71,6 +71,7 @@ def package(archive: Path) -> tuple[records.Package, str]:
         (name,), (version,), (arch,) = fields["pkgname"], fields["pkgver"], fields["arch"]
     except (KeyError, ValueError):
         raise ValueError("the .PKGINFO has no name, version or architecture") from None
+    records.identity(name, version)
     script = ".INSTALL" in defaults
     defaults = {path: d for path, d in defaults.items() if "/" in path or not path.startswith(".")}
     files = tuple(path + "/" if d.folder else path for path, d in defaults.items())

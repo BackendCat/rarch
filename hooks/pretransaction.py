@@ -140,4 +140,5 @@ if __name__ == "__main__":
     try:
         sys.exit(check())
     except (OSError, TypeError, ValueError, subprocess.SubprocessError) as error:
-        sys.exit(f"rarch: incomplete. {error}")
+        reason = str(error)
+        sys.exit(f"rarch: incomplete. {reason if reason.isprintable() else ascii(reason)}")

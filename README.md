@@ -73,7 +73,7 @@ works if you no longer have the release directory.
 | `merge` | Keep your file and put the new default beside it. `pacdiff` helps afterwards |
 | `stays` | Leave your file as it is. Only shown with `--all` |
 
-For `lost`, rarch prints a command to make a copy. It saves nothing by itself.
+For `lost`, rarch prints a Bash command to make a copy. It saves nothing by itself.
 Check the command, run it and check the copies before upgrading.
 It copies links as links. Save link targets and files marked `off` separately if you need them.
 If both a folder link and files behind it would be lost, the command puts those files in a second folder ending in `-behind-1`.
@@ -129,6 +129,8 @@ Even at 0, review hooks and any edits rarch could have missed. Check the
 plan again before upgrading. A later transaction may differ.
 
 A failed write of the report, help or version gives status 2.
+An invalid package name or full version also gives status 2. Messages
+escape control characters in file names, link targets and other input.
 After Ctrl-C the shell usually reports 130. Run the upgrade separately after reading the answer.
 
 `./rarch FOLDER` previews the package files in a folder instead. The options `--root`, `--dbpath`, `--cachedir` and `--config` have the same meaning as in pacman.

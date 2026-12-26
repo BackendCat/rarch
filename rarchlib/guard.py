@@ -7,7 +7,6 @@ import hashlib
 import json
 import os
 import re
-import shlex
 import sqlite3
 import stat
 import subprocess
@@ -20,8 +19,6 @@ from .command import ERRORS
 from .disk import Disk
 from .plan import Change, JUDGE, JudgeFailure
 from .progress import quiet
-
-NAME = re.compile(r"[a-zA-Z0-9@_+][a-zA-Z0-9@._+-]*")
 
 
 class GuardDisk(Disk):
@@ -55,7 +52,7 @@ def operation(args):
         raise ValueError("the hook cannot identify local -U archives. Preview them with rarch --strict FOLDER")
     if words and re.fullmatch(r"-Sy{0,2}u{1,2}", words[0]) and len(words) == 1:
         return ["-Suu" if words[0].endswith("uu") else "-Su"]
-    if len(words) > 1 and words[0] in ("-R", "-S") and all(map(NAME.fullmatch, words[1:])):
+    if len(words) > 1 and words[0] in ("-R", "-S") and all(map(records.NAME.fullmatch, words[1:])):
         return words
     raise ValueError("cannot identify the archives or file rules for this command")
 
@@ -159,6 +156,7 @@ def plan(command, targets, options, installed, keep, archives):
     replaces = set()
     for line in reply.stdout.splitlines():
         name, version, arch, filename, digest, retired = line.split("\t")
+        records.identity(name, version)
         replaces.update(re.split("[<=>]", field, maxsplit=1)[0] for field in retired.split())
         if name not in remaining:
             raise ValueError(f"{name} does not match the hook targets")
@@ -176,7 +174,7 @@ def plan(command, targets, options, installed, keep, archives):
 
 
 def check(command, targets, work):
-    if not targets or len(targets) != len(set(targets)) or not all(map(NAME.fullmatch, targets)):
+    if not targets or len(targets) != len(set(targets)) or not all(map(records.NAME.fullmatch, targets)):
         raise ValueError("missing, repeated or invalid hook targets")
     if not os.access(JUDGE, os.X_OK):
         raise JudgeFailure("rarch's judge is missing")
@@ -221,7 +219,7 @@ def check(command, targets, work):
         if package.script:
             archive, _ = archives[package.name]
             scripts.append(f"{package.name} {package.version} runs an install script. Read it with")
-            scripts.append(f"  bsdtar -xOf {shlex.quote(str(archive))} .INSTALL")
+            scripts.append(f"  bsdtar -xOf {answer.shell_path(str(archive))} .INSTALL")
     for name in sorted(removed):
         version = change.old[name].version
         script = db / "local" / f"{name}-{version}" / "install"
@@ -263,5 +261,5 @@ def main():
         status, verify, messages = 3, [], [f"rarch: Check failed. {error}"]
     except ERRORS as error:
         status, verify, messages = 2, [], [f"rarch: incomplete. {error}"]
-    print(json.dumps(["rarch", verify, messages]))
+    print(json.dumps(["rarch", verify, [answer.escaped(m) for m in messages]]))
     return status

@@ -1,6 +1,7 @@
 """Say what the judge found, the worst first."""
 from collections import defaultdict
 import datetime
+import os
 import shlex
 import sys
 
@@ -81,7 +82,7 @@ def tell(root, change, report, disk, troubles, notes, everything, received, seco
         rows = sorted(lines[kind])
         limit = len(rows) if everything or kind in ("lost", "off") else SHOWN
         for path, text in rows[:limit]:
-            print(f"{kind:<8}{shown(base + path)}  {text}")
+            print(f"{kind:<8}{shown(base + path)}  {escaped(text)}")
         if len(rows) > limit:
             print(f"{kind:<8}and {len(rows) - limit} more, see --all")
     if lines["lost"]:
@@ -120,15 +121,22 @@ def tell(root, change, report, disk, troubles, notes, everything, received, seco
         print("rarch trusted matching size and date for some files outside /etc. "
               "Use --strict to check their contents.", file=sys.stderr)
     for note in notes:
-        print(f"pacman: {note}", file=sys.stderr)
+        print(f"pacman: {escaped(note)}", file=sys.stderr)
     for trouble in troubles[:SHOWN]:
-        print(f"not checked: {trouble}", file=sys.stderr)
+        print(f"not checked: {escaped(trouble)}", file=sys.stderr)
     if len(troubles) > SHOWN:
         print(f"not checked: and {len(troubles) - SHOWN} more packages", file=sys.stderr)
     print(f"{seconds:.0f} s, {received / 1e6:.1f} MB of lists fetched to a temporary folder, which is deleted.", file=sys.stderr)
     if troubles or lines["unknown"] or (strict and (hidden or scripts or notes or disk.unreadable)):
         return 2
     return 1 if lines["lost"] or lines["off"] or lines["refuse"] else 0
+
+
+def shell_path(path):
+    if path.isprintable():
+        return shlex.quote(path)
+    # Bash decodes these bytes literally, even quotes and embedded newlines.
+    return "$'" + "".join(f"\\{byte:03o}" for byte in os.fsencode(path)) + "'"
 
 
 def copy_command(base, lost, disk):
@@ -146,7 +154,7 @@ def copy_command(base, lost, disk):
     steps = []
     for depth, paths in sorted(groups.items()):
         folder = f"~/before-{now}" + (f"-behind-{depth}" if depth else "")
-        files = " ".join(shlex.quote(base + path) for path in paths)
+        files = " ".join(shell_path(base + path) for path in paths)
         sudo = "sudo " if any(path in disk.guessed for path in paths) else ""
         steps.append(f"mkdir {folder} && {sudo}cp -a --parents -t {folder} {files}")
     return " && ".join(steps)
@@ -208,5 +216,10 @@ def owners(path, change):
     return found[:4]
 
 
+def escaped(text):
+    """Keep each message on one line, including text from tools and the file system."""
+    return text if text.isprintable() else repr(text)
+
+
 def shown(path):
-    return path if path.isprintable() and " " not in path else shlex.quote(path)
+    return shlex.quote(path) if " " in path and path.isprintable() else escaped(path)

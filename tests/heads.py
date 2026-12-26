@@ -2,17 +2,72 @@
 from pathlib import Path
 from unittest import main
 from unittest.mock import patch
+import io
+import json
+import os
 import shutil
+import subprocess
 import tarfile
 import tempfile
 
-from fixtures import System
-from rarchlib import heads
+from fixtures import RARCH, System
+from rarchlib import answer, guard, heads, records
+from rarchlib.disk import Disk
 from rarchlib.pacman import Target
 
 
 def target(path):
     return Target("sample", "one", "2-1", path.name, path.stat().st_size, "any")
+
+
+class PackageText(System):
+    def test_archive_identity(self):
+        self.assertEqual(heads.package(self.new("note+@_7", version="0:3@beta!-1.2"))[0].name, "note+@_7")
+        for name in ("", ".hidden", "-option", "x y", "x\x1b[H", "a\u202e"):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "package name"):
+                heads.package(self.new(name))
+        for version in ("", "2", "x:1-2", "1:2:3-4", "2-x", "1-2.3.4", "2<3-1", "2 3-1", "2-1\x1b[H", "2\u0085-1"):
+            with self.subTest(version=version), self.assertRaisesRegex(ValueError, "package version"):
+                heads.package(self.new(version=version))
+
+    def test_installed_identity(self):
+        entry = self.db / "local/one-1-1\x1b"
+        entry.mkdir()
+        (entry / "desc").write_text("%NAME%\none\n\n%VERSION%\n1-1\x1b\n\n")
+        (entry / "files").touch()
+        with self.assertRaisesRegex(ValueError, "package version"):
+            records.local(self.db)
+
+    def test_folder_messages(self):
+        archive = self.new(version="2-1\x1b[2J")
+        archive.rename(archive.with_name("bad\n\u202e\x1b.pkg.tar"))
+        run = subprocess.run([RARCH, "--config", self.config, archive.parent], capture_output=True, text=True, timeout=15)
+        self.assertEqual(run.returncode, 2, run)
+        self.assertIn("invalid package version", run.stderr)
+        self.assertIn("not checked:", run.stderr)
+        self.assertIn(r"bad\n\u202e\x1b.pkg.tar", run.stderr)
+        self.assertTrue((run.stdout + run.stderr).replace("\n", "").isprintable())
+
+    def test_other_messages(self):
+        target = "over\nthere\x1b\u009b\u202e\udcff"
+        self.assertTrue(answer.shown(target).isprintable())
+        with patch("os.getresuid", return_value=(65534,) * 3), patch("os.getresgid", return_value=(65534,) * 3), \
+             patch("os.getgroups", return_value=[]), patch("sys.stdin", io.StringIO("one\n")), \
+             patch("sys.argv", ["rarch", "--pacman-hook", "-Syu"]), patch("sys.stdout", io.StringIO()) as out, \
+             patch.object(guard, "check", side_effect=ValueError(target)):
+            self.assertEqual(guard.main(), 2)
+        self.assertTrue(json.loads(out.getvalue())[2][0].isprintable())
+
+    def test_copy_command(self):
+        root = self.root / "a'\x1b[\u202e"
+        root.mkdir()
+        path = root / "an edit"
+        path.write_text("keep")
+        command = answer.copy_command(str(root) + "/", [(path.name, "")], Disk(root))
+        self.assertTrue(command.isprintable())
+        subprocess.run(["bash", "-ec", command], env=dict(os.environ, HOME=str(self.base)), check=True, timeout=10)
+        saved, = self.base.glob("before-*")
+        self.assertEqual((saved / path.relative_to("/")).read_text(), "keep")
 
 
 class Fetch(System):

@@ -25,7 +25,8 @@ def exists(path, kind):
     except FileNotFoundError:
         return False
     if info.st_uid or info.st_mode & 0o022 or not kind(info.st_mode):
-        sys.exit(f"Check ownership, permissions and type of {path} first.")
+        name = str(path)
+        sys.exit(f"Check ownership, permissions and type of {name if name.isprintable() else ascii(name)} first.")
     return True
 
 
@@ -46,7 +47,7 @@ def inventory(folder):
 
 
 def enable(installed, created):
-    dirs = subprocess.check_output(["/usr/bin/pacman-conf", "HookDir"], text=True).splitlines()
+    dirs = subprocess.check_output(["/usr/bin/pacman-conf", "HookDir"], text=True, stderr=subprocess.PIPE).splitlines()
     if dirs != [str(HOOK.parent) + "/"]:
         sys.exit("Use the default pacman hook directory to enable rarch.")
     for path in PARENTS:
@@ -131,4 +132,5 @@ if __name__ == "__main__":
     try:
         main()
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
-        sys.exit(str(error))
+        reason = str(error)
+        sys.exit(reason if reason.isprintable() else ascii(reason))

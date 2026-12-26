@@ -26,13 +26,16 @@ def write_error(error, what):
             os.dup2(sink.fileno(), sys.stdout.fileno())
         if sys.stderr is not None and not isinstance(error, BrokenPipeError):
             try:
-                print(f"rarch: cannot write {what}. {error}", file=sys.stderr, flush=True)
+                print(f"rarch: cannot write {what}. {answer.escaped(str(error))}", file=sys.stderr, flush=True)
             except OSError:
                 os.dup2(sink.fileno(), sys.stderr.fileno())
     return 2
 
 
 class Parser(ArgumentParser):
+    def error(self, message):
+        super().error(answer.escaped(message))
+
     def _print_message(self, message, file=None):
         # argparse ignores write errors and exits immediately after help or version.
         if file is not sys.stdout:
@@ -80,7 +83,7 @@ def main():
             finally:
                 progress.clear()
     except ERRORS as error:
-        print(f"rarch: no answer. {error}", file=sys.stderr)
+        print(f"rarch: no answer. {answer.escaped(str(error))}", file=sys.stderr)
         return 2
 
 

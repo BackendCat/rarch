@@ -8,6 +8,7 @@ import shutil
 
 from .children import run
 from .progress import quiet
+from .records import identity
 
 FNMATCH = ctypes.CDLL(None).fnmatch
 FNMATCH.argtypes = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int)
@@ -129,6 +130,7 @@ def plan(options: Settings, installed, work: Path, progress=quiet):
     targets = []
     for line in reply.stdout.splitlines():
         repo, name, version, file, size = line.split("\t")
+        identity(name, version)
         if "/" in file or not file.isprintable() or '"' in file or "\\" in file:
             raise ValueError(f"unusual file name {file!r}")
         targets.append(Target(repo, name, version, file, int(size), os.uname().machine))

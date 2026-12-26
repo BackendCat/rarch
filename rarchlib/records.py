@@ -8,6 +8,17 @@ import zlib
 from .progress import quiet
 
 LIMIT = 256 << 20
+NAME = re.compile(r"[a-zA-Z0-9@_+][a-zA-Z0-9@._+-]*")
+
+
+def identity(name, version):
+    """ALPM package name and full version: [epoch:]pkgver-pkgrel."""
+    if not NAME.fullmatch(name):
+        raise ValueError("invalid package name")
+    # Upstream versions can include punctuation such as @, ! and ~.
+    if (not version.isascii() or not version.isprintable() or " " in version
+            or not re.fullmatch(r"(?:[0-9]+:)?[^:/<>=-]+-[0-9]+(?:\.[0-9]+)?", version)):
+        raise ValueError("invalid package version")
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,6 +74,7 @@ def local(db: Path, progress=quiet, keep=lambda p: p) -> list[Package]:
             (name,), (version,) = about["%NAME%"], about["%VERSION%"]
         except (KeyError, ValueError):
             raise ValueError(f"{entry / 'desc'} has no name or version") from None
+        identity(name, version)
         if entry.name != f"{name}-{version}" or name in packages:
             raise ValueError(f"{entry} doesn't fit its own name")
         files = tuple(lists.get("%FILES%", ()))
