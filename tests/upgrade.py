@@ -643,7 +643,12 @@ exec {shutil.which("pacman")} "$@"
                 self.assertIsNone(process.poll())
                 time.sleep(0.01)
             ready.unlink()
+            # The marker can be visible before the shell has become sleep.
+            deadline = time.monotonic() + 5
             before = b" ".join(self.children(str(scratch)).values())
+            while (b"faked" not in before or b"sleep" not in before) and time.monotonic() < deadline:
+                time.sleep(0.01)
+                before = b" ".join(self.children(str(scratch)).values())
             process.send_signal(number)
             process.communicate(timeout=30)
             left = self.children(str(scratch))
