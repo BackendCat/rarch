@@ -110,5 +110,5 @@ pacman alone wrote them. See `upgrade.py: test_untouched_default_outlives_two_pa
 - **The contents of an unreadable file.** Even in `/etc`, rarch can miss an edit with the old size and date. It counts denied reads on standard error even without `--strict`.
 - **A `.pacnew` in a folder that only root can open.** rarch says how many files are in such folders.
 - **What the merge should be.** Use `pacdiff`.
-- **Edits of files that no package owns.** pacman leaves them alone, or refuses.
+- **Unowned files.** pacman can remove or replace an unowned `.pacnew`.
 - **That the package's new default suits your edit in another file.** An edit that stays can still stop working with a new version.
