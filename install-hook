@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 dir=/usr/local/lib/rarch
 hooks=/etc/pacman.d/hooks
 name=00-rarch.hook
-if [ -L "$hooks/$name" ] || { [ -e "$hooks/$name" ] && ! cmp -s "hook/$name" "$hooks/$name"; }; then
+if [ -L "$hooks/$name" ] || { [ -e "$hooks/$name" ] && ! cmp -s "hooks/$name" "$hooks/$name"; }; then
     echo "Another hook uses $hooks/$name. Check it first." >&2
     exit 1
 fi
@@ -18,10 +18,10 @@ case "${1-}" in
             exit 1
         fi
         mkdir -p "$dir/rarchlib" "$hooks"
-        install -m644 hook/pretransaction.py rarch "$dir/"
+        install -m644 hooks/pretransaction.py rarch "$dir/"
         install -m644 rarchlib/*.py "$dir/rarchlib/"
         install -m755 rarchlib/judge "$dir/rarchlib/"
-        install -m644 "hook/$name" "$hooks/"
+        install -m644 "hooks/$name" "$hooks/"
         ;;
     disable)
         rm -f "$hooks/$name"

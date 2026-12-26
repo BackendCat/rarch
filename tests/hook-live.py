@@ -121,7 +121,7 @@ def pacman(*args, stop=None, answer=None):
 
 
 def package(name, version, value="old", backup=False, replaces=None, script=False):
-    path = "etc/\u00e4.conf" if name == "locale" else "etc/" + name
+    path = {"locale": "etc/\u00e4.conf", "hide": "etc/closed/hide"}.get(name, "etc/" + name)
     extra = f"backup = {path}\n" if backup else ""
     if replaces:
         extra += f"replaces = {replaces}\nconflict = {replaces}\n"
@@ -173,7 +173,7 @@ switch("disable")
 publish(policy="HookDir = /custom")
 switch("enable", refuse=True)
 publish()
-names = "unit merge pending retired held skip ignored normal private shut oldname down link script clean off locale".split()
+names = "unit merge pending retired held skip ignored normal private shut hide oldname down link script clean off locale".split()
 old = [package(n, "3-1" if n == "down" else "1-1", backup=n in ("pending", "merge", "link", "off")) for n in names]
 pacman("-U", *("/lab/" + a.name for a, _ in old))
 switch("enable")
@@ -206,6 +206,11 @@ sys.exit(2)
     pacman("-Syu", stop="checked privileges")
     worker.write_bytes(b"")
     pacman("-Syu", stop="checker failed")
+    worker.write_text("raise SystemExit(9)\n")
+    pacman("-Syu", stop="checker failed")
+    worker.write_text("print(['bad'])\n")
+    pacman("-Syu", stop="incomplete")
+    assert unit.read_text() == "own"
 finally:
     worker.write_bytes(original)
 pacman("-U", "/lab/" + new[0].name, stop="incomplete")
@@ -213,8 +218,14 @@ pacman("-Syu", "--cachedir", "/cache", stop="incomplete")
 pacman("-Syu", stop="lost    /etc/unit")
 pacman("-S", "unit", stop="lost    /etc/unit")
 assert unit.read_text() == "own"
-pacman("-Syu", answer=b"no", stop="lost")
-assert unit.read_text() == "own"
+# Even with a second yes on stdin, a run with no controlling tty must stop.
+cmd = ["/usr/bin/pacman", "-Syu"]
+reply = subprocess.run(cmd, preexec_fn=lambda: enter(cmd), start_new_session=True, capture_output=True,
+                       input=b"y\nyes\n", timeout=15, env=ENV)
+assert reply.returncode and b"lost    /etc/unit" in reply.stdout + reply.stderr, reply
+for answer in (b"", b"no", b"y"):
+    pacman("-Syu", answer=answer, stop="lost")
+    assert unit.read_text() == "own"
 pacman("-Syu", answer=b"yes")
 assert unit.read_text() == "new"
 print("Missing components, -U, alternate arguments, two versions, dated edit and terminal consent checked.")
@@ -268,7 +279,11 @@ assert secret.read_text() == "own"
 link = ROOT / "etc/link"
 link.unlink()
 closed = ROOT / "etc/closed"
-closed.mkdir(mode=0o700)
+closed.chmod(0o700)
+hidden = edit("closed/hide")
+publish(package("hide", "2-1", "new"))
+pacman("-Syu", stop="cannot read /etc/closed")
+assert hidden.read_text() == "own"
 (closed / "target").write_text("old")
 link.symlink_to("closed/target")
 publish(package("link", "2-1", "new", backup=True))
