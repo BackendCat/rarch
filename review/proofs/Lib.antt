@@ -13,8 +13,8 @@ from std.Path use ap, sym, ◌∙◌
 from Rattle.core.specs.Lemmas.Traits.CmpLists use same_if_list_eq
 from std.List use append-nil, append_assoc
 
-from Rattle.files.types use Change, Item
-from Rattle.files.specs use judge
+from Rattle.files.types use Change, Item, Family, Policy
+from Rattle.files.specs use judge, rule, report
 from Rattle.review.types use Seen, Group
 from Rattle.review.types.Answer use Decided
 from Rattle.review.specs use observed, inspect, roles
@@ -78,10 +78,38 @@ decided : (full : Index) (q : Path) (obs : Observations) (ms : List Mark)
 decided full q obs ms a b c None eq h = absurd (grind only h)
 decided full q obs ms a b c (Some d) eq h = (d, eq, grind, grind, grind)
 
+locate : (full : Index) (obs : Observations) (q : Path) (found : Option (List Mark))
+  (a b : Item) (c : Change) → expected full q obs found ≡ Some (Decided a b c) →
+  (ms : List Mark) × (found ≡ Some ms) × Evidence full q obs (group empty ms) a b c
+locate full obs q None a b c h = absurd (grind only h)
+locate full obs q (Some ms) a b c h =
+  (ms, refl, decided full q obs ms a b c (evidence obs q) refl (grind only h))
+
 pub at_file : (es : List Entry) (obs : Observations) (out : Output) → Reviewed es obs out
-  → (q : Path) (ms : List Mark) → collect q None (expand es) ≡ Some ms →
-    (a b : Item) (c : Change) → verdict q out ≡ Some (Decided a b c) →
+  → (q : Path) (a b : Item) (c : Change) → verdict q out ≡ Some (Decided a b c) →
+    (ms : List Mark) × (collect q None (expand es) ≡ Some ms) ×
     Evidence (claims out) q obs (group empty ms) a b c
-at_file es obs out checked q ms all a b c h =
-  let found = sym ((exactly_once es obs out checked).2 q ∙ ap (expected (claims out) q obs) all) ∙ h in
-  decided (claims out) q obs ms a b c (evidence obs q) refl (grind only found)
+at_file es obs out checked q a b c h =
+  locate (claims out) obs q (collect q None (expand es)) a b c
+    (sym ((exactly_once es obs out checked).2 q) ∙ h)
+
+matches_rule : (a b : Item) (p : Policy) (disk : Option Family) (c : Change) →
+  judge a b p disk ≡ Some c →
+  (disk ≡ Some c.before) × (rule a b p disk ≡ Some c.after) × (report a b c.before c.after ≡ c)
+matches_rule a b p None c h = absurd (grind only h)
+matches_rule a b p (Some d) c h = (grind, grind, grind)
+
+pub reported : (es : List Entry) (obs : Observations) (out : Output) → Reviewed es obs out
+  → (q : Path) (a b : Item) (c : Change) → verdict q out ≡ Some (Decided a b c) →
+    (ms : List Mark) × (collect q None (expand es) ≡ Some ms) ×
+    (d : Seen) × (evidence obs q ≡ Some d) ×
+    (a ≡ (group empty ms).old) × (b ≡ (group empty ms).incoming) ×
+    (observed (claims out) q obs d ≡ Some c.before) ×
+    (rule a b (record { hold = (group empty ms).hold; skip = d.skip })
+      (observed (claims out) q obs d) ≡ Some c.after) ×
+    (report a b c.before c.after ≡ c)
+reported es obs out checked q a b c h =
+  let x = at_file es obs out checked q a b c h in
+  let y = matches_rule a b (record { hold = (group empty x.0).hold; skip = x.2.0.skip })
+    (observed (claims out) q obs x.2.0) c x.2.4 in
+  (x.0, x.1, x.2.0, x.2.1, x.2.2, x.2.3, y.0, y.1, y.2)
