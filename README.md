@@ -48,7 +48,7 @@ tar -xf rarch-0.4.0-linux-x86_64.tar.gz &&
 rarch-0.4.0-linux-x86_64/rarch
 ```
 
-To run it again, `cd rarch-0.4.0-linux-x86_64` and use `./rarch`. There is no AUR package yet.
+To run it again, `cd ./rarch-0.4.0-linux-x86_64` and use `./rarch`. There is no AUR package yet.
 
 ### Optional hook for pacman 7.1
 
