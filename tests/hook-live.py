@@ -219,6 +219,13 @@ try:
         pacman("-Syyu", stop="changed")
         assert unit.read_text() == "own"
         publish(new)
+    # Changing just a link leaves the older target's timestamps untouched.
+    synced = ROOT / "var/lib/pacman/sync/lab.db"
+    before.write_text(HOOK.read_text().partition("Exec =")[0] +
+                      "Exec = /usr/bin/ln -sf /lab/other.db /var/lib/pacman/sync/lab.db\nAbortOnFail\n")
+    pacman("-Syyu", stop="link")
+    assert synced.is_symlink() and unit.read_text() == "own"
+    synced.unlink()
 finally:
     before.unlink()
 print("Changed list with matching names and changed file rules stopped.")

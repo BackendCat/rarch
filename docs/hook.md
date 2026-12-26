@@ -106,6 +106,7 @@ The checker compares the lock, package lists, selected archives and
 configuration before and after reading. It also checks whether lists or
 configuration changed after pacman locked the database. This relies on
 filesystem timestamps. Changes in the same clock tick can escape it.
+A link in the path to a list or configuration file needs review.
 The separate preview still refuses the lock.
 
 | Case | Result |

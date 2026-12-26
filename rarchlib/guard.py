@@ -89,9 +89,22 @@ def inputs(options, lock):
         paths.add(entry)
         if entry.is_dir():
             paths.update(entry.iterdir())
+    # stat() alone misses a new link to an older list. Check each
+    # directory once as well, including parents of configured paths.
+    parents = set()
+    for path in paths:
+        for parent in path.parents:
+            if parent in parents:
+                break
+            parents.add(parent)
+    for parent in parents - paths:
+        if stat.S_ISLNK(parent.lstat().st_mode):
+            raise ValueError(f"cannot confirm package data through the link {parent}")
     state = {}
     for path in paths:
-        info = path.stat()
+        info = path.lstat()
+        if stat.S_ISLNK(info.st_mode):
+            raise ValueError(f"cannot confirm package data through the link {path}")
         if info.st_ctime_ns > lock.st_ctime_ns:
             raise ValueError(f"{path} changed after pacman took the lock")
         state[path] = identity(info)
