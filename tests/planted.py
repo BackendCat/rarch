@@ -1,0 +1,111 @@
+"""Plant faults. The proved build has to refuse those in the judge, and the named test has to fail for the others.
+
+    python3 tests/planted.py [proofs|tests]
+
+RATTLE_BUILD is the command that builds a label, MODULE goes before the label if another workspace builds it.
+"""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import os
+import shutil
+import subprocess
+import sys
+
+TOP = Path(__file__).resolve().parent.parent
+BUILD = os.environ.get("RATTLE_BUILD", "bazel build --noshow_progress").split()
+
+# Which promise it breaks, the file, the text, what it becomes, and what has to be in the refusal.
+PROOFS = [
+    ("a .pacnew that pacman deletes is named", "files", "active: b.digest, pending: 0, ..d", "active: b.digest, ..d", "backup"),
+    ("a file that comes and goes in one upgrade", "files", "b.step < a.step", "b.step <= a.step", "late"),
+    ("bytes that a package ships are no loss", "files", "x == 0 || x == a.digest || x == b.digest", "x == 0 || x == a.digest", "lost"),
+    ("the names beside a file are looked at", "paths", "out.push((pending(&e.path), Mark { claim, kind: Kind::Pending }));", "",
+     "contribute"),
+    ("a file that nobody looked at is told", "review", "None => Answer::Unobserved", "None => Answer::Untouched", "decide"),
+    ("two old owners are no certain answer", "review", "repeated: g.repeated || g.old.owner > 0", "repeated: g.repeated", "account"),
+    ("a file of nobody stops pacman", "owners", "removed == 0 && (added > 0 ||", "removed == 0 && (added > 1 ||", "check"),
+]
+
+# The same for the parts in Python, and the test that has to notice.
+TESTS = [
+    ("an edit of the same size in /usr", "rarchlib/disk.py", "(info.st_size, int(info.st_mtime)) == (old.size, old.time)",
+     "info.st_size == old.size", "upgrade.Edits.test_outside_etc"),
+    ("the content of a real package, SHA-256", "rarchlib/records.py", 'words.get("sha256digest")', "None", "upgrade.Edits.test_backup"),
+    ("a package that couldn't be read is named", "rarchlib/heads.py", 'return "not fetched"', "return expected(target, None)",
+     "upgrade.Plan.test_damaged_and_missing_packages_hide_nothing"),
+    ("today's list, not the one from last week", "rarchlib/pacman.py", '"-Sy", "--noconfirm"', '"-T"', "upgrade.Plan.test_newer_list_on_the_server"),
+    ("a script sees that an edit goes out of use", "rarchlib/answer.py", 'lines["lost"] or lines["off"]', 'lines["lost"]',
+     "upgrade.Edits.test_backup_that_becomes_ordinary"),
+    ("nothing is left after a kill", "rarchlib/children.py", "signal.signal(number, leave)", "signal.signal(number, signal.SIG_DFL)",
+     "upgrade.Plan.test_nothing_is_left_behind"),
+    ("a link in place of a folder", "rarchlib/disk.py", "self.links[path] = os.readlink(self.root + path)", "pass",
+     "upgrade.Owners.test_folder_behind_a_link"),
+    ("the last pattern of NoExtract decides", "rarchlib/pacman.py", "for p in reversed(patterns)", "for p in patterns",
+     "upgrade.Policy.test_no_extract_still_deletes"),
+    ("a server without the package isn't the end", "rarchlib/heads.py", "SERVERS = 3", "SERVERS = 1", "upgrade.Plan.test_second_server"),
+    ("a list cut short is an error", "rarchlib/records.py", "if not engine.eof:", "if False:", "judge.Lists.test_bad_mtree"),
+]
+
+
+def plant(folder, file, old, new):
+    path = folder / file
+    text = path.read_text()
+    if text.count(old) != 1:
+        sys.exit(f"{file} doesn't have this text once: {old}")
+    path.write_text(text.replace(old, new))
+
+
+def proofs():
+    work = TOP / "tests/work"
+    failed = 0
+
+    def build(package):
+        command = [*BUILD, f"{os.environ.get('MODULE', '')}//tests/work:{package}"]
+        reply = subprocess.run(command, cwd=TOP, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        return reply.returncode == 0, reply.stdout
+
+    try:
+        for package in dict.fromkeys(row[1] for row in PROOFS):
+            shutil.rmtree(work, ignore_errors=True)
+            shutil.copytree(TOP / package, work)
+            good, text = build(package)
+            if not good:
+                sys.exit(f"{text}\n{package} doesn't build without a fault")
+            for promise, there, old, new, name in PROOFS:
+                if there == package:
+                    shutil.rmtree(work)
+                    shutil.copytree(TOP / package, work)
+                    plant(work, "src/lib.rt", old, new)
+                    good, text = build(package)
+                    refused = not good and name in text
+                    failed += not refused
+                    print(f"{'refused' if refused else 'ACCEPTED' if good else 'OTHER ERROR'}: {promise} ({package}, {name})", flush=True)
+                    if not good and not refused:
+                        print(text[-3000:])
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return failed
+
+
+def tests():
+    failed = 0
+    for promise, file, old, new, name in TESTS:
+        with TemporaryDirectory() as folder:
+            copy = Path(folder) / "rarch"
+            shutil.copytree(TOP, copy, symlinks=True, ignore=shutil.ignore_patterns(".git", ".cache", ".scratch", "bazel-*"))
+            outcomes = []
+            for planted in (False, True):
+                if planted:
+                    plant(copy, file, old, new)
+                reply = subprocess.run([sys.executable, "-B", "-m", "unittest", name], cwd=copy / "tests", text=True, capture_output=True,
+                                       timeout=300)
+                outcomes.append(reply.returncode)
+            found = outcomes[0] == 0 and outcomes[1] != 0
+            failed += not found
+            print(f"{'found' if found else 'MISSED'}: {promise} ({name})", flush=True)
+    return failed
+
+
+if __name__ == "__main__":
+    chosen = sys.argv[1:] or ["proofs", "tests"]
+    sys.exit(sum({"proofs": proofs, "tests": tests}[each]() for each in chosen) > 0)

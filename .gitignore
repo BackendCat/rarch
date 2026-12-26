@@ -3,3 +3,4 @@
 bazel-*
 __pycache__/
 /MODULE.bazel.lock
+/tests/work/

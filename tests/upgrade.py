@@ -1,8 +1,12 @@
 """rarch says what will happen, then pacman -Syu does it: python3 tests/upgrade.py"""
 from unittest import main
+from itertools import product
+from pathlib import Path
 import os
+import signal
 import subprocess
 import tarfile
+import time
 
 from fixtures import B, RARCH, System, pacman
 
@@ -248,8 +252,9 @@ class Policy(System):
     def test_no_extract_still_deletes(self):
         self.install(files={"etc/x": "old", "etc/y": "old"})
         self.put("etc/x", "edit")
+        (self.root / "etc/y").unlink()
         self.publish(self.new(files={"etc/x": "new", "etc/y": "new"}), policy="NoExtract = etc/* !etc/y\n")
-        self.upgrade(1, [("lost", "etc/x")], {"y": "new"})
+        self.upgrade(1, [("back", "etc/y"), ("lost", "etc/x")], {"y": "new"})
 
     def test_ignored_package(self):
         self.install()
@@ -368,11 +373,27 @@ class Plan(System):
         env = dict(os.environ, TMPDIR=str(scratch))
         self.rarch(0, env=env)
         self.assertEqual(list(scratch.iterdir()), [])
-        for number in (2, 15, 1):
-            process = subprocess.Popen(["timeout", "--signal", str(number), "0.4", RARCH,
-                                        "--config", self.config], env=env, stdout=-3, stderr=-3)
-            process.wait(30)
-            self.assertEqual(list(scratch.iterdir()), [], f"after signal {number}")
+        for number, wait in product((signal.SIGINT, signal.SIGTERM, signal.SIGHUP), (0, 0.02, 0.05, 0.1, 0.15)):
+            process = subprocess.Popen([RARCH, "--config", self.config], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            while not list(scratch.iterdir()):
+                self.assertIsNone(process.poll())
+            time.sleep(wait)
+            process.send_signal(number)
+            process.communicate(timeout=30)
+            self.assertEqual(list(scratch.iterdir()), [], (number, wait))
+            self.assertIn(process.returncode, (0, 2) if wait else (2,))  # It can be ready before the signal.
+        self.assertEqual(self.children(str(scratch)), [])
+
+    def children(self, scratch):
+        """Processes that still know the temporary folder."""
+        found = []
+        for environment in Path("/proc").glob("[0-9]*/environ"):
+            try:
+                if scratch.encode() in environment.read_bytes():
+                    found.append((environment.parent / "cmdline").read_bytes())
+            except OSError:
+                pass
+        return found
 
     def test_everything_is_read_only(self):
         """Works where no file but those in its own temporary folder can be written."""

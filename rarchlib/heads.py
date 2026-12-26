@@ -5,12 +5,13 @@ SHA-256 of each file, so the first 64 KiB of an archive are mostly enough to kno
 """
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from subprocess import DEVNULL, PIPE, Popen, run
+from subprocess import DEVNULL, PIPE, Popen
 from urllib.parse import quote
 import hashlib
 import zlib
 
 from . import records
+from .children import run
 
 STEPS = (64 << 10, 256 << 10, 1 << 20, 4 << 20, 16 << 20, 64 << 20)
 SERVERS = 3
@@ -136,5 +137,5 @@ def download(jobs, start, size):
                "--proto-redir", "=http,https", "--range", f"{start}-{size - 1}", "--max-filesize", str(size - start),
                "--parallel", "--parallel-max", "8", "--connect-timeout", "10", "--max-time", "120",
                "--write-out", "%{size_download}\n"]
-    reply = run(command, input=text, stdout=PIPE, stderr=DEVNULL, text=True, timeout=600)
+    reply = run(*command, answers=text)
     return sum(int(line) for line in reply.stdout.split())

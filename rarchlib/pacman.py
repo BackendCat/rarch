@@ -5,9 +5,9 @@ import ctypes
 import os
 import re
 import shutil
-import subprocess
 
-ENV = dict(os.environ, LC_ALL="C.UTF-8")
+from .children import run
+
 FNMATCH = ctypes.CDLL(None).fnmatch
 FNMATCH.argtypes = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int)
 QUESTION = ":: Proceed with installation? [Y/n]"
@@ -38,14 +38,12 @@ class Target:
 
 
 def version():
-    reply = subprocess.run(["pacman", "--version"], text=True, capture_output=True, env=ENV, timeout=30)
-    found = re.search(r"Pacman v(\d+\.\d+)", reply.stdout)
+    found = re.search(r"Pacman v(\d+\.\d+)", run("pacman", "--version").stdout)
     return found[1] if found else "unknown"
 
 
 def configured(root, config):
-    command = ["pacman-conf", "--config", config, *(["--rootdir", root] if root else []), "-v"]
-    reply = subprocess.run(command, text=True, capture_output=True, stdin=subprocess.DEVNULL, env=ENV, timeout=30)
+    reply = run("pacman-conf", "--config", config, *(["--rootdir", root] if root else []), "-v")
     if reply.returncode or reply.stderr:
         raise ValueError(f"pacman-conf failed: {reply.stderr.strip()}")
     return tuple(reply.stdout.splitlines())
@@ -87,14 +85,10 @@ def stamp(db: Path):
     return tuple(sorted((e.name, e.stat().st_mtime_ns) for e in os.scandir(db / "local")))
 
 
-def run(command, *options, answers="", timeout=300):
-    return subprocess.run([*command, *options], input=answers, text=True, capture_output=True, env=ENV, timeout=timeout)
-
-
 def plan(options: Settings, installed, work: Path):
     """What -Syu would bring in, in its order, and which packages it would take away."""
     command = private(options, work)
-    refresh = run(command, "-Sy", "--noconfirm")
+    refresh = run(*command, "-Sy", "--noconfirm")
     if refresh.returncode:
         raise ValueError(f"the package lists could not be fetched: {refresh.stderr.strip()}")
     # pacman goes on without a list that it can't read, and then sees no upgrades in it.
@@ -103,7 +97,7 @@ def plan(options: Settings, installed, work: Path):
         raise ValueError(f"no package list for {', '.join(absent) or 'any repository'}")
 
     # %l, the address, would tell of a cached file. Size and architecture are in the lists only.
-    reply = run(command, "-Su", "--print-format", "%r\t%n\t%v\t%f\t%s")
+    reply = run(*command, "-Su", "--print-format", "%r\t%n\t%v\t%f\t%s")
     if reply.returncode:
         raise ValueError(f"pacman can't plan the upgrade: {reply.stderr.strip()}")
     targets = []
@@ -144,7 +138,7 @@ def removals(command, installed, targets):
     """--print doesn't name the packages that others replace. The question before the start does, and gets no answer."""
     answers = ""
     while True:
-        preview = run(command, "-Su", "--dbonly", "--noscriptlet", answers=answers)
+        preview = run(*command, "-Su", "--dbonly", "--noscriptlet", answers=answers)
         questions = REPLACE.findall(preview.stderr)
         if len(questions) <= len(answers):
             break

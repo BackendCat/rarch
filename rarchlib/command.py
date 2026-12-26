@@ -1,14 +1,12 @@
 """rarch: which of your edits would the next pacman -Syu undo?"""
 from argparse import ArgumentParser
 from pathlib import Path
-from tempfile import TemporaryDirectory
-import os
-import signal
 import subprocess
 import sys
 import time
 
 from . import answer, heads, pacman, records
+from .children import temporary_folder
 from .disk import Disk, word
 from .plan import Change, judge
 
@@ -32,9 +30,6 @@ def main():
     if real_user() == 0:
         print("rarch: run it as an ordinary user, so that it can't change anything", file=sys.stderr)
         return 2
-    # A kill or a closed terminal also leaves through the cleanup of the temporary folder.
-    for number in (signal.SIGTERM, signal.SIGHUP):
-        signal.signal(number, lambda *_: sys.exit(2))
     try:
         return check(args)
     except ERRORS as error:
@@ -58,8 +53,7 @@ def check(args):
     before = pacman.stamp(options.db)
     installed = records.local(options.db)
 
-    with TemporaryDirectory(prefix="rarch-") as folder:
-        work = Path(folder)
+    with temporary_folder() as work:
         if args.packages:
             incoming, wrong = staged(args.packages)
             removed, notes, received = frozenset(), [], 0
