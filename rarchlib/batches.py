@@ -66,10 +66,12 @@ class Lists:
         number = len(self.packages)
         self.packages.append((package, role))
         query = "insert into claims select ?,?,?,?,?,?,?,?,?,?,?"
+        rows = self.rows(package, number, role)
         if role == "k":
             # Kept packages matter only where another package touches the family.
-            query += " where exists (select 1 from claims where base=?1)"
-        self.db.executemany(query, self.rows(package, number, role))
+            query += " where exists (select 1 from claims where base=?)"
+            rows = ((*row, row[0]) for row in rows)
+        self.db.executemany(query, rows)
         package.files = ()
         package.defaults = {}
 
