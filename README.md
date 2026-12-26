@@ -36,21 +36,21 @@ When a package lists a file as a backup, pacman can keep your edit and put the n
 On x86-64 Arch Linux you need `python`, `fakeroot`, `curl` and `tar`. If you don't use [gh](https://cli.github.com), omit the two lines starting with `gh` and `--signer-workflow`. They ask GitHub whether [this workflow](.github/workflows/release.yml) built the archive.
 
 ```sh
-curl -fLO https://github.com/BackendCat/rarch/releases/download/v0.3.0/rarch-0.3.0-linux-x86_64.tar.gz &&
-gh attestation verify rarch-0.3.0-linux-x86_64.tar.gz --repo BackendCat/rarch \
-  --signer-workflow BackendCat/rarch/.github/workflows/release.yml --source-ref refs/tags/v0.3.0 &&
-tar -xf rarch-0.3.0-linux-x86_64.tar.gz &&
-rarch-0.3.0-linux-x86_64/rarch
+curl -fLO https://github.com/BackendCat/rarch/releases/download/v0.3.1/rarch-0.3.1-linux-x86_64.tar.gz &&
+gh attestation verify rarch-0.3.1-linux-x86_64.tar.gz --repo BackendCat/rarch \
+  --signer-workflow BackendCat/rarch/.github/workflows/release.yml --source-ref refs/tags/v0.3.1 &&
+tar -xf rarch-0.3.1-linux-x86_64.tar.gz &&
+rarch-0.3.1-linux-x86_64/rarch
 ```
 
-To run it again, `cd rarch-0.3.0-linux-x86_64` and use `./rarch`. There is no AUR package yet.
+To run it again, `cd rarch-0.3.1-linux-x86_64` and use `./rarch`. There is no AUR package yet.
 
 ## Reading the answer
 
 | Word | What pacman will do |
 |---|---|
 | `lost` | Your changes disappear from the file, its `.pacnew`, its `.pacsave` and `.pacsave.1` |
-| `off` | Your edit survives under another name or stays behind a link that goes away |
+| `off` | Your edit survives in the named `.pacsave`, `.pacnew` or `.pacsave.1`, or stays behind a link that goes away |
 | `refuse` | Stop before writing, for instance because a file is in the way |
 | `unknown` | rarch can't tell. It says why |
 | `back` | Bring back a file that you deleted |

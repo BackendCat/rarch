@@ -1,6 +1,6 @@
 # What rarch promises
 
-The rows are about version 0.3.0. *Proof*: AnTT, the prover of Rattle, checked the theorem or contract for every input, in a
+The rows are about version 0.3.1. *Proof*: AnTT, the prover of Rattle, checked the theorem or contract for every input, in a
 build with proofs. *Tests* are named `file: function` or by their table in `tests/`, and include comparisons with pacman itself.
 *Nothing*: it is meant, and no check holds it.
 
@@ -22,6 +22,7 @@ Python: tested, not proved.
 | The answer for a file is about what was seen at that file, and not at another | proof for the judge | `reported` in `review/proofs` |
 | An edit in a file that the same package lists as a backup before and after stays under its name | proof for the table | `backup_stays` |
 | An edit outside `/etc` is found if it changed the size or the date | tests | `upgrade.py: test_outside_etc` |
+| When an edit survives only in an existing `.pacnew`, the `off` line names that file | tests | `upgrade.py: test_copy_survives` |
 | A half-merged `.pacnew` that goes is named | tests, proof for the table | `upgrade.py: Beside` |
 | A link in place of a package's folder is named, and the edits behind it | tests | `upgrade.py: test_folder_behind_a_link` |
 

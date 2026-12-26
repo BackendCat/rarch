@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1 - 2026-12-26
+
+- An `off` line could point to a missing `.pacsave` when the edit survived
+  in an existing `.pacnew`. It now names a file that keeps the edit.
+  Run the preview again before looking for the copy.
+
 ## 0.3.0 - 2026-12-26
 
 - Run `rarch --strict` to get status 2 for files behind folder permissions,
