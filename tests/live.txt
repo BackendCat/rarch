@@ -1,0 +1,10 @@
+194 packages to upgrade. They touch 8 of your edits: 3 lost, 2 put out of use, 2 to merge, 1 unchanged.
+lost    /etc/avahi  your link to ../srv/dotfiles/avahi, pacman puts a folder in its place
+lost    /etc/makepkg.conf.pacnew  pacman 7.1.0.r9.g54d9411-4 replaces it, with your changes in it
+lost    /usr/lib/systemd/system/nginx.service  nginx 1.30.9-1 replaces it
+off     /etc/avahi/avahi-daemon.conf  it stays behind the link /etc/avahi, which goes away
+off     /etc/pam.d/groupmems  shadow 4.20.5.arch1-1 has no such file, yours goes to groupmems.pacsave
+back    /etc/xdg/autostart/at-spi-dbus-bus.desktop  you deleted it, at-spi2-core 2.62.2-1 brings it back
+merge   /etc/makepkg.conf  pacman 7.1.0.r9.g54d9411-4 puts its default in makepkg.conf.pacnew
+merge   /etc/ssh/sshd_config  openssh 10.6p2-1 puts its default in sshd_config.pacnew
+Keep a copy first: mkdir -p ~/before-DATE && cp -a --parents -t ~/before-DATE /etc/avahi /etc/makepkg.conf.pacnew /usr/lib/systemd/system/nginx.service
