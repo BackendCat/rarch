@@ -13,7 +13,6 @@ REASONS = {
     "Unowned": "it exists and belongs to no package",
     "DirectoryTransfer": "a folder of one package becomes a file of another",
     "Overlap": "more than one package writes here",
-    "Unknown": "a link, a folder or an odd file where the package has a plain one",
 }
 SHOWN = 10
 
@@ -35,7 +34,7 @@ def tell(root, change, answers, disk, troubles, notes, everything, received, sec
                 unseen[path.rpartition("/")[0]] += 1
         elif found in ("Overlap", "Unknown"):
             if found == "Overlap" or path.rpartition("/")[0] not in disk.closed:
-                lines["unknown"].append((path, REASONS[found]))
+                lines["unknown"].append((path, REASONS.get(found) or doubt(path, change)))
         elif found != "OwnershipOnly":
             lines["refuse"].append((path, f"{REASONS.get(found, found)}: {', '.join(owners(path, change))}"))
     for path, target in disk.links.items():
@@ -47,7 +46,8 @@ def tell(root, change, answers, disk, troubles, notes, everything, received, sec
     base = str(root).rstrip("/") + "/"
     edits = sum(len(lines[kind]) for kind in ("lost", "off", "merge", "stays"))
     print(f"{len(change.new)} packages to upgrade. They touch {edits} of your edits: {len(lines['lost'])} lost, "
-          f"{len(lines['off'])} put out of use, {len(lines['merge'])} to merge, {len(lines['stays'])} unchanged.")
+          f"{len(lines['off'])} put out of use, {len(lines['merge'])} to merge, {len(lines['stays'])} unchanged."
+          + (" NOT COMPLETE, see below." if troubles or lines["unknown"] else ""))
     for kind in WORDS:
         if kind == "stays" and not everything:
             continue
@@ -60,7 +60,8 @@ def tell(root, change, answers, disk, troubles, notes, everything, received, sec
     if lines["lost"]:
         folder = f"~/before-{datetime.date.today()}"
         files = " ".join(shlex.quote(base + path) for path, _ in sorted(lines["lost"]))
-        print(f"Keep a copy first: mkdir -p {folder} && cp -a --parents -t {folder} {files}")
+        sudo = "sudo " if any(path in disk.guessed for path, _ in lines["lost"]) else ""
+        print(f"Keep a copy first: mkdir -p {folder} && {sudo}cp -a --parents -t {folder} {files}")
 
     scripts = sum(p.script for p in change.new.values())
     if scripts:
@@ -71,7 +72,7 @@ def tell(root, change, answers, disk, troubles, notes, everything, received, sec
         print(f"not checked: {trouble}", file=sys.stderr)
     if len(troubles) > SHOWN:
         print(f"not checked: and {len(troubles) - SHOWN} more packages", file=sys.stderr)
-    print(f"Took {seconds:.0f} s, fetched {received / 1e6:.1f} MB of package lists, changed nothing here.", file=sys.stderr)
+    print(f"{seconds:.0f} s, {received / 1e6:.1f} MB of lists fetched to a temporary folder, which is deleted.", file=sys.stderr)
     if troubles or lines["unknown"]:
         return 2
     return 1 if lines["lost"] or lines["off"] or lines["refuse"] else 0
@@ -100,6 +101,13 @@ def judged(path, o, change):
         yield "lost", path + ".pacnew", f"{package} {'replaces' if o.pending_after else 'deletes'} it, with your changes in it"
     if o.saved_lost:
         yield "lost", path + ".pacsave", f"{package} replaces it"
+
+
+def doubt(path, change):
+    default, record = change.installed_default(path)
+    if path in change.leaving and not default and not record:
+        return "the installed package has no record of what was in it"
+    return "a link, a folder or an odd file where the package has a plain one, or records that don't agree"
 
 
 def stays(path, change):

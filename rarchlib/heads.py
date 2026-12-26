@@ -8,12 +8,14 @@ from pathlib import Path
 from subprocess import DEVNULL, PIPE, Popen, run
 from urllib.parse import quote
 import hashlib
+import zlib
 
 from . import records
 
 STEPS = (64 << 10, 256 << 10, 1 << 20, 4 << 20, 16 << 20, 64 << 20)
 SERVERS = 3
 NEXT = "~next"  # No package name has a ~
+ERRORS = (ValueError, OSError, zlib.error)
 CUT = "its lists are longer than expected"
 
 
@@ -72,7 +74,7 @@ def fetch(targets, servers, caches, work: Path):
             try:
                 found[target.name] = expected(target, package(cached))
                 continue
-            except (Short, ValueError, OSError):
+            except (Short, *ERRORS):
                 pass  # The mirror may have a whole one.
         waiting.append(target)
 
@@ -117,7 +119,7 @@ def read(target, head: Path, size):
     length = head.stat().st_size
     try:
         return expected(target, package(head))
-    except (Short, ValueError, OSError) as error:
+    except (Short, *ERRORS) as error:
         # A cut can fall between the lists or inside one.
         if length == size < target.size:
             return CUT

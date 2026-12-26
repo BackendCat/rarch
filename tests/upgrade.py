@@ -19,7 +19,7 @@ class Edits(System):
 
     def test_outside_etc(self):
         self.install(files={"usr/lib/unit": "old", "usr/lib/other": "old"})
-        self.put("usr/lib/unit", "edit")
+        self.put("usr/lib/unit", "own")  # The same size. Its date tells.
         self.publish(self.new(files={"usr/lib/unit": "old", "usr/lib/other": "new"}))
         self.upgrade(1, [("lost", "usr/lib/unit")], {})
         self.assertEqual((self.root / "usr/lib/unit").read_text(), "old")
@@ -311,6 +311,43 @@ class Plan(System):
         self.put("etc/x", "edit")
         self.publish(self.new(files={**many, "etc/x": "new"}))
         self.assertEqual([line[:2] for line in self.rarch(1)], [("lost", "etc/x")])
+
+    def test_older_package_on_the_server(self):
+        self.install(version="5-1")
+        self.publish(self.new(version="4-1"))
+        self.upgrade(0, [], {"x": "old"})
+
+    def test_the_copy_that_it_proposes(self):
+        self.install(files={"etc/x y": "old", "etc/l": ("old",)})
+        self.put("etc/x y", "edit")
+        (self.root / "etc/l").unlink()
+        (self.root / "etc/l").symlink_to("mine")
+        self.publish(self.new(files={"etc/x y": "new", "etc/l": ("new",)}))
+        answer = subprocess.run([RARCH, "--config", self.config], text=True, capture_output=True).stdout
+        command, = (line.partition(": ")[2] for line in answer.splitlines() if line.startswith("Keep a copy first: "))
+        home = self.base.parent / "home"
+        home.mkdir()
+        subprocess.run(["bash", "-ec", command], env=dict(os.environ, HOME=str(home)), check=True)
+        kept, = home.iterdir()
+        kept = kept / str(self.root / "etc")[1:]
+        self.assertEqual(((kept / "x y").read_text(), os.readlink(kept / "l")), ("edit", "mine"))
+
+    def test_other_version_of_pacman(self):
+        self.install()
+        self.publish(self.new())
+        tools = self.base.parent / "tools"
+        tools.mkdir()
+        (tools / "pacman").write_text('#!/bin/sh\n[ "$1" = --version ] && echo " .--.  Pacman v8.0.1 - libalpm v17.0.0" && exit\n'
+                                      'exec /usr/bin/pacman "$@"\n')
+        (tools / "pacman").chmod(0o755)
+        self.rarch(0, env=dict(os.environ, PATH=f"{tools}:{os.environ['PATH']}"))
+        self.assertIn("this is version 8.0, and rarch was tested with 7.1", self.errors)
+
+    def test_root_is_refused(self):
+        """In a user namespace the kernel says that we are root, though we are not."""
+        reply = subprocess.run(["unshare", "--map-root-user", RARCH, "--config", self.config], text=True, capture_output=True)
+        self.assertEqual((reply.returncode, reply.stdout), (2, ""))
+        self.assertIn("run it as an ordinary user", reply.stderr)
 
     def test_folder_of_packages(self):
         self.install()

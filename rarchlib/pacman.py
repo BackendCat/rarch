@@ -11,6 +11,7 @@ ENV = dict(os.environ, LC_ALL="C.UTF-8")
 FNMATCH = ctypes.CDLL(None).fnmatch
 FNMATCH.argtypes = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int)
 QUESTION = ":: Proceed with installation? [Y/n]"
+MEASURED = "7.1"  # The rule in docs/files.md was measured with this version.
 REPLACE = re.compile(r":: Replace [^\n?]+ with [^\n?]+\? \[Y/n\]")
 
 
@@ -34,6 +35,12 @@ class Target:
     file: str
     size: int
     arch: str
+
+
+def version():
+    reply = subprocess.run(["pacman", "--version"], text=True, capture_output=True, env=ENV, timeout=30)
+    found = re.search(r"Pacman v(\d+\.\d+)", reply.stdout)
+    return found[1] if found else "unknown"
 
 
 def configured(root, config):

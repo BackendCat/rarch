@@ -13,7 +13,7 @@ from .disk import Disk, word
 from .plan import Change, judge
 
 VERSION = "0.1.0"
-ERRORS = (ValueError, OSError, KeyError, subprocess.SubprocessError)
+ERRORS = (*heads.ERRORS, subprocess.SubprocessError)
 
 
 def main():
@@ -38,8 +38,7 @@ def main():
     try:
         return check(args)
     except ERRORS as error:
-        print(f"rarch: no answer. {type(error).__name__ + ' ' if isinstance(error, KeyError) else ''}{error}",
-              file=sys.stderr)
+        print(f"rarch: no answer. {error}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:
         return 2
@@ -69,6 +68,8 @@ def check(args):
             found, wrong, received = heads.fetch(targets, options.servers, options.caches, work)
             incoming = [found[t.name] for t in targets if t.name in found]
 
+    if (running := pacman.version()) != pacman.MEASURED:
+        notes = [*notes, f"this is version {running}, and rarch was tested with {pacman.MEASURED}"]
     change = Change(installed, removed, incoming, lambda path: pacman.matches(options.hold, path),
                     lambda path: pacman.matches(options.skip, path))
     troubles = [f"{name}: {reason}" for name, reason in sorted(wrong.items())]
@@ -93,8 +94,8 @@ def staged(folder):
         if ".pkg.tar" in path.name and not path.name.endswith(".sig"):
             try:
                 incoming.append(heads.package(path)[0])
-            except (heads.Short, ValueError) as error:
-                wrong[path.name] = str(error) if isinstance(error, ValueError) else "no package, or a damaged one"
+            except (heads.Short, *heads.ERRORS) as error:
+                wrong[path.name] = str(error) if not isinstance(error, heads.Short) else "no package, or a damaged one"
     if not incoming and not wrong:
         raise ValueError(f"no packages in {folder}")
     return incoming, wrong

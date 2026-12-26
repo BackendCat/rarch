@@ -13,9 +13,12 @@ import re
 import shutil
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]
 from rarchlib import heads
+from rarchlib.pacman import plan, settings
+from rarchlib.records import local
 from fixtures import make_package
 
 HERE = Path(__file__).resolve().parent
@@ -153,6 +156,7 @@ def prepare(folder, chosen):
 def configure(base, repository):
     (base / "pacman.conf").write_text(
         f"[options]\nArchitecture = x86_64\nSigLevel = Never\nLocalFileSigLevel = Never\nCacheDir = {base}/cache\n"
+        f"RootDir = {base}/root\nDBPath = {base}/db\n"
         f"HookDir = {base}/hooks\nLogFile = {base}/log\nDisableSandbox\n[sample]\nServer = file://{repository}\n")
 
 
@@ -203,6 +207,9 @@ def main(folder):
     folder.mkdir(parents=True, exist_ok=True)
     chosen = fetch(folder)
     base = prepare(folder, chosen)
+    options = settings(None, None, None, base / "pacman.conf")
+    with TemporaryDirectory() as work:
+        planned = [target.name for target in plan(options, local(options.db), Path(work))[0]]
     shipped = everything(base / "root")
     names = {p for a in chosen["old"] + chosen["new"] for p in heads.package(a)[0].files}
     alarms = wrong = 0
@@ -218,7 +225,7 @@ def main(folder):
         for edit in edits:
             edit(case / "root")
         before = everything(case / "root")
-        reply = subprocess.run([*RARCH, "--config", case / "pacman.conf", "--root", case / "root", "--dbpath", case / "db"],
+        reply = subprocess.run([*RARCH, "--config", case / "pacman.conf"],
                                text=True, capture_output=True, timeout=300)
         if everything(case / "root") != before:
             sys.exit("rarch changed a file")
@@ -228,6 +235,9 @@ def main(folder):
                 word, path = line.split()[:2]
                 said.add((word, path.removeprefix(f"{case}/root/")))
         pacman(case, "-Syu")
+        done = re.findall(r"\[ALPM\] upgraded (\S+) ", (case / "log").read_text())
+        if done != planned:
+            sys.exit(f"pacman upgraded in another order than it printed: {done}, {planned}")
         real = happened(shipped, before, everything(case / "root"), names)
         expected = 1 if any(w in ("lost", "off") for w, _ in real) else 0
         good = said == real and reply.returncode == expected

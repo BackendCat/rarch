@@ -1,12 +1,16 @@
-"""Run with fakeroot. Each row has its own path in a disposable transaction."""
+"""The table of docs/files.md, row by row: this script's own reading of it, the judge, and pacman have to agree.
+
+    python3 tests/outcomes.py
+
+Each row has its own path in one upgrade of a scratch system. About a minute.
+"""
 from dataclasses import dataclass
 from itertools import product
 from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
 
-from rarchlib.plan import judge
-from root import make_package, pacman, setup
+from fixtures import RARCH, make_package, pacman, setup
 
 
 @dataclass(frozen=True)
@@ -77,7 +81,6 @@ def rows(mode, refusals=False):
 
 def transaction(base, mode, cases):
     setup(base)
-    (base / "db/local/ALPM_DB_VERSION").write_text("9\n")
     cache = base / "cache"
     root = base / "root"
     config = base / "pacman.conf"
@@ -124,6 +127,13 @@ def transaction(base, mode, cases):
         pacman(base, "-U", package(owner, "2-1", "new"))
 
 
+def judge(lines):
+    reply = run([RARCH.parent / "rarchlib/judge"], input="\n".join([*lines, ".\n"]), text=True, capture_output=True, check=True)
+    *rows, end = reply.stdout.splitlines()
+    assert end == "."
+    return rows
+
+
 def predictions(cases):
     # The wire uses independent nonzero identities for distinct contents.
     alphabet = ["", "o", "n", "p", "x", "v", "w"]
@@ -143,7 +153,6 @@ def predictions(cases):
         for suffix, content in slots:
             kind = "f" if content else "-"
             lines.append(f":{kind} {alphabet.index(content)} {int(row.exclude)}\t{path}{suffix}")
-    lines.append("=")
     answers = {}
     for line in judge(lines):
         answer, name = line.split("\t")
