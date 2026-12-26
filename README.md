@@ -38,7 +38,7 @@ When a package lists a file as a backup, pacman can keep your edit and put the n
 
 ## Install
 
-On x86-64 Arch Linux install `python`, `fakeroot`, `curl` and `tar`. To verify the [build](https://github.com/BackendCat/rarch/blob/v0.4.0/.github/workflows/release.yml), sign in with `gh auth login`. Otherwise omit the `gh` and `--signer-workflow` lines.
+On x86-64-v3 Arch Linux install `python`, `fakeroot`, `curl` and `tar`. To verify the [build](https://github.com/BackendCat/rarch/blob/v0.4.0/.github/workflows/release.yml), sign in with `gh auth login`. Otherwise omit the `gh` and `--signer-workflow` lines.
 
 ```sh
 curl -fLO https://github.com/BackendCat/rarch/releases/download/v0.4.0/rarch-0.4.0-linux-x86_64.tar.gz &&
