@@ -51,6 +51,9 @@ def enter(command):
         parent.mkdir()
         (parent / "exe").symlink_to(command[0])
         (parent / "cmdline").write_bytes(os.fsencode("\0".join(command) + "\0"))
+        if MIRROR == "link":
+            (parent / "cmdline").rename(parent / "other")
+            (parent / "cmdline").symlink_to("other")
     os.chroot(ROOT)
     os.chdir("/")
 
@@ -290,9 +293,11 @@ reply = subprocess.run(cmd, preexec_fn=lambda: enter(cmd), start_new_session=Tru
 assert reply.returncode and b"caller is not pacman" in reply.stdout + reply.stderr, reply
 front.unlink()
 if MIRROR:
-    # This chroot has no proc mount. Omit the two simulated entries too.
-    MIRROR = False
+    # The arguments must not be read through a link, even to the right bytes.
     try:
+        MIRROR = "link"
+        pacman("-Syu", stop="incomplete")
+        MIRROR = False
         pacman("-Syu", stop="incomplete")
     finally:
         MIRROR = True
@@ -426,6 +431,21 @@ pacman("-R", "retired", stop="lost    /etc/retired")
 edit("oldname")
 publish(package("replacement", "1-1", replaces="oldname"))
 pacman("-Syu", stop="lost    /etc/oldname")
+# The second cache and DBPath are both in an included configuration.
+db = ROOT / "var/lib/pacman"
+other = ROOT / "other-db"
+db.rename(other)
+second = ROOT / "other-cache"
+second.mkdir()
+unit = edit("unit")
+incoming = package("unit", "4-1", "newer")
+os.link(incoming[0], second / incoming[0].name)
+(LAB / "paths").write_text("DBPath = /other-db\nCacheDir = /other-cache\n")
+publish(incoming, policy="Include = /lab/paths")
+pacman("-Syu", stop="lost    /etc/unit")
+assert unit.read_text() == "own"
+other.rename(db)
+print("An included database path and a second cache checked.")
 edit("down")
 publish(package("down", "2-1", "new"))
 pacman("-Syuu", stop="lost    /etc/down")

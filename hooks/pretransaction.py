@@ -17,6 +17,7 @@ PR_SET_NO_NEW_PRIVS = 38
 def consent(report):
     # stdin belongs to NeedsTargets. No permission file, variable or second transaction.
     try:
+        trusted_directory(Path("/dev"))
         info = os.lstat("/dev/tty")
         if not stat.S_ISCHR(info.st_mode) or info.st_rdev != os.makedev(5, 0):
             return None
@@ -38,6 +39,12 @@ def consent(report):
 
 def trusted(info):
     return info.st_uid == 0 and not info.st_mode & 0o022
+
+
+def trusted_directory(path):
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode) or not trusted(info):
+        raise ValueError(f"cannot trust {path}")
 
 
 def unchanged(path, sha, record):
@@ -77,9 +84,17 @@ def unchanged(path, sha, record):
 
 def check():
     parent = Path("/proc") / str(os.getppid())
-    if not (parent / "exe").samefile("/usr/bin/pacman"):
+    for directory in (Path("/"), parent.parent, parent):
+        trusted_directory(directory)
+    # Avoid following either a caller's executable or a link in a chroot.
+    if os.readlink(parent / "exe") != "/usr/bin/pacman":
         raise ValueError("the caller is not pacman")
-    _, *args, end = (parent / "cmdline").read_bytes().split(b"\0")
+    fd = os.open(parent / "cmdline", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or not trusted(info):
+            raise ValueError("cannot trust the caller's arguments")
+        _, *args, end = stream.read().split(b"\0")
     if end or not args:
         raise ValueError("cannot identify the transaction")
     if ctypes.CDLL(None).prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0):
