@@ -80,10 +80,10 @@ equal to one of the others, or different.
 | A link where the package has an ordinary file or a link | The package's file or link | `lost` |
 | A backup is a link to other contents, or to nothing | The link stays, and N is at P | `merge` |
 | A backup is a link to a file with the contents O or N | The link can become a plain file | `unknown` |
-| A link in place of a folder of an installed package | An empty folder with the package's files in it. The link is gone, and what was behind it stays there, unused | `lost` for the link, `off` for edits behind it |
+| A link replaces an installed directory | The link goes. Ordinary files behind it can go too | `lost` for the link, `off` for surviving edits |
 | A link in place of a folder that only a new package has | pacman refuses | `refuse` |
 
-The last two rows are decided outside the judge, and tested (`Owners` in tests/upgrade.py).
+Python detects directory links. The judge checks ownership conflicts for new folders.
 
 ## Where the table ends
 
