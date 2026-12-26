@@ -77,6 +77,8 @@ def settings(root, db, cache, config) -> Settings:
 
 def matches(patterns, path):
     """The last pattern that fits decides, and ! turns it round (pacman.conf, NoExtract)."""
+    if not patterns:
+        return False
     return next((not p.startswith("!") for p in reversed(patterns)
                  if FNMATCH(p.removeprefix("!").encode(), path.encode(), 0) == 0), False)
 
