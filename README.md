@@ -100,7 +100,7 @@ Check again if the package set, repository data or file rules change.
 
 - It reads pacman's lists and the files that the upgrade touches. Nothing about them leaves the computer.
 - From the servers in your `pacman.conf` it fetches newer package lists, and the start of each package that isn't in the cache, where its file list stands. 194 packages were 15 MB, and with a good line the whole answer took **12 to 38 s**. Meanwhile the terminal shows what it does and which server it waits for.
-- On an old system with 2,500 packages and 900 upgrades its own part of that took 11 s and 109 MB of memory ([`tests/scale.py`](tests/scale.py)).
+- Without the downloads, a check with 2,500 installed packages and 900 upgrades took 8 s and 56 MiB of memory ([`tests/scale.py`](tests/scale.py)).
 - It works in a folder in `$TMPDIR`, usually `/tmp`, and deletes it, also after Ctrl-C, but not after `kill -9`.
 
 ## Guarantees
@@ -115,7 +115,6 @@ The decision for each file is made by a small program in [Rattle](https://github
 
 ## Limits
 
-- On one Linux builder a local check of 2,500 installed packages with 900 staged upgrades took 6.9 seconds and 56 MiB. This excludes downloads.
 - Install scripts and hooks can change files too. rarch doesn't foresee that.
 - In `/usr` a file with the size and date that the package gave it counts as unedited. `/etc` is read in full.
 - Changed modes and owners aren't reported, only contents and links.
