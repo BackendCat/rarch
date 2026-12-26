@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 - 2026-12-26
 
 - Run `rarch --strict` to get status 2 for files behind folder permissions,
   denied reads, package install scripts, reported pacman plan warnings or a

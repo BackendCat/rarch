@@ -5,15 +5,13 @@ It runs as an ordinary user and leaves the installed files and pacman's lists al
 
 **Read the warnings on standard error even with exit status 0.** rarch can miss an edited `.pacnew` in a folder only root can open. Install scripts and hooks can change more files. rarch was tested with pacman 7.1. Check the plan again before you upgrade. A later `pacman -Syu` can fetch different packages.
 
-For scripts, [`rarch --strict`](#stopping-an-upgrade) also returns 2 when a warning needs review. This option requires a build from this source tree. The 0.2.1 download below does not have it.
+For scripts, [`rarch --strict`](#stopping-an-upgrade) also returns 2 when a warning needs review.
 
 [![proved build](https://github.com/BackendCat/rarch/actions/workflows/proved.yml/badge.svg)](https://github.com/BackendCat/rarch/actions/workflows/proved.yml)
 [![platform: x86-64 Arch Linux](https://img.shields.io/badge/platform-x86--64%20Arch%20Linux-e9a93c)](#limits)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 ## Example
-
-If rarch cannot read a file and uses only size and date, it reports the count on standard error. Check the contents separately and use `rarch --strict` to get status 2 in this case.
 
 ```console
 $ rarch
@@ -38,14 +36,14 @@ When a package lists a file as a backup, pacman can keep your edit and put the n
 On x86-64 Arch Linux you need `python`, `fakeroot`, `curl` and `tar`. If you don't use [gh](https://cli.github.com), omit the two lines starting with `gh` and `--signer-workflow`. They ask GitHub whether [this workflow](.github/workflows/release.yml) built the archive.
 
 ```sh
-curl -fLO https://github.com/BackendCat/rarch/releases/download/v0.2.1/rarch-0.2.1-linux-x86_64.tar.gz &&
-gh attestation verify rarch-0.2.1-linux-x86_64.tar.gz --repo BackendCat/rarch \
-  --signer-workflow BackendCat/rarch/.github/workflows/release.yml --source-ref refs/tags/v0.2.1 &&
-tar -xf rarch-0.2.1-linux-x86_64.tar.gz &&
-rarch-0.2.1-linux-x86_64/rarch
+curl -fLO https://github.com/BackendCat/rarch/releases/download/v0.3.0/rarch-0.3.0-linux-x86_64.tar.gz &&
+gh attestation verify rarch-0.3.0-linux-x86_64.tar.gz --repo BackendCat/rarch \
+  --signer-workflow BackendCat/rarch/.github/workflows/release.yml --source-ref refs/tags/v0.3.0 &&
+tar -xf rarch-0.3.0-linux-x86_64.tar.gz &&
+rarch-0.3.0-linux-x86_64/rarch
 ```
 
-To run it again, `cd rarch-0.2.1-linux-x86_64` and use `./rarch`. There is no AUR package yet.
+To run it again, `cd rarch-0.3.0-linux-x86_64` and use `./rarch`. There is no AUR package yet.
 
 ## Reading the answer
 
@@ -101,6 +99,8 @@ check local packages. Add `--all` to show more lines with either command.
 reads, install scripts in incoming packages, plan warnings reported from
 pacman (including ignored upgrades) and pacman versions outside 7.1.
 An unreadable file can have the expected size and date even after an edit.
+With and without `--strict`, standard error says how many files rarch could
+not read. Check their contents separately.
 These warnings mean that more review is needed. They do not establish a loss.
 Merge advice, a matching `.pacnew` and download statistics leave the status alone.
 
