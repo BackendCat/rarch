@@ -261,5 +261,7 @@ def main():
         status, verify, messages = 3, [], [f"rarch: Check failed. {error}"]
     except ERRORS as error:
         status, verify, messages = 2, [], [f"rarch: incomplete. {error}"]
+    except Exception as error:
+        status, verify, messages = 3, [], [f"rarch: Check failed. Unexpected {type(error).__name__}."]
     print(json.dumps(["rarch", verify, [answer.escaped(m) for m in messages]]))
     return status

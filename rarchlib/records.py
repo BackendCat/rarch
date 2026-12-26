@@ -116,9 +116,16 @@ def tree_and_tail(raw: bytes):
             path = check(plain(name[2:]))
             if path in found:
                 raise ValueError(f"the .MTREE names {path!r} twice")
+            link = None
+            if kind == "link":
+                link = plain(words.get("link", ""))
+                if not link:
+                    raise ValueError(f"the .MTREE link {path!r} has no target")
+                if "\0" in link:
+                    raise ValueError(f"the .MTREE link {path!r} has an invalid target")
             found[path] = Default(
                 folder=kind == "dir",
-                link=plain(words["link"]) if kind == "link" else None,
+                link=link,
                 sha256=words.get("sha256digest"),
                 md5=words.get("md5digest"),
                 size=int(words.get("size", -1)),

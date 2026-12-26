@@ -2,6 +2,7 @@
 from pathlib import Path
 from unittest import main
 from unittest.mock import patch
+import gzip
 import io
 import json
 import os
@@ -11,7 +12,7 @@ import tarfile
 import tempfile
 
 from fixtures import RARCH, System
-from rarchlib import answer, guard, heads, records
+from rarchlib import answer, command, guard, heads, records
 from rarchlib.disk import Disk
 from rarchlib.pacman import Target
 
@@ -68,6 +69,39 @@ class PackageText(System):
         subprocess.run(["bash", "-ec", command], env=dict(os.environ, HOME=str(self.base)), check=True, timeout=10)
         saved, = self.base.glob("before-*")
         self.assertEqual((saved / path.relative_to("/")).read_text(), "keep")
+
+
+class Damaged(System):
+    def archive(self, rows):
+        path = self.base / "repo/bad.pkg.tar"
+        info = b"pkgname = bad\npkgver = 1-1\narch = any\n"
+        with tarfile.open(path, "w") as tar:
+            for name, data in ((".MTREE", gzip.compress(b"#mtree\n" + rows)), (".PKGINFO", info)):
+                member = tarfile.TarInfo(name)
+                member.size = len(data)
+                tar.addfile(member, io.BytesIO(data))
+        return path
+
+    def test_link_without_target(self):
+        self.install()
+        self.put("etc/x", "my edit")
+        self.new()
+        for row in (b"./x type=link\n", b"./x type=link link=\n", b"/set type=link\n./x\n"):
+            with self.subTest(row=row):
+                archive = self.archive(row)
+                lines = self.rarch(2, archive.parent)
+                self.assertIn(("lost", "etc/x"), [(kind, name) for kind, name, _ in lines])
+                self.assertEqual([s for s in self.errors.splitlines() if s.startswith("not checked:")],
+                                 ["not checked: bad.pkg.tar: the .MTREE link 'x' has no target"])
+                self.assertNotIn("Traceback", self.errors)
+
+    def test_unexpected_failure(self):
+        with patch.object(command, "temporary_folder"), patch.object(command, "check", side_effect=KeyError("x")), \
+             patch("sys.argv", ["rarch"]), \
+             patch("sys.stderr", io.StringIO()) as errors:
+            self.assertEqual(command.main(), 2)
+        self.assertIn("no answer", errors.getvalue())
+        self.assertEqual(len(errors.getvalue().splitlines()), 1)
 
 
 class Fetch(System):

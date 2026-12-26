@@ -131,6 +131,9 @@ plan again before upgrading. A later transaction may differ.
 A failed write of the report, help or version gives status 2.
 An invalid package name or full version also gives status 2. Messages
 escape control characters in file names, link targets and other input.
+If a package lists a link without its target, rarch names the damaged
+entry and returns status 2. Other readable archives in the folder still
+appear in the report. An unexpected failure during the check also gives 2.
 After Ctrl-C the shell usually reports 130. Run the upgrade separately after reading the answer.
 
 `./rarch FOLDER` previews the package files in a folder instead. The options `--root`, `--dbpath`, `--cachedir` and `--config` have the same meaning as in pacman.

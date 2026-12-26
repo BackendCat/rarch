@@ -72,10 +72,10 @@ def main():
     parser.add_argument("--version", action="version", version=f"rarch {VERSION}")
     args = parser.parse_args()
 
-    if real_user() == 0:
-        print("rarch: run it as an ordinary user, so that it can't change anything", file=sys.stderr)
-        return 2
     try:
+        if real_user() == 0:
+            print("rarch: run it as an ordinary user, so that it can't change anything", file=sys.stderr)
+            return 2
         with temporary_folder() as work:
             progress = Progress(sys.stderr)
             try:
@@ -84,6 +84,10 @@ def main():
                 progress.clear()
     except ERRORS as error:
         print(f"rarch: no answer. {answer.escaped(str(error))}", file=sys.stderr)
+        return 2
+    except Exception as error:
+        # An uncaught exception would exit with 1, a completed report with losses.
+        print(f"rarch: no answer. Unexpected {type(error).__name__} during the check.", file=sys.stderr)
         return 2
 
 
