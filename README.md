@@ -21,3 +21,22 @@ The Rattle contracts cover the comparison of normalized inputs. The
 tokenizer in cli is outside the equality theorem. The comparison follows
 [vercmp(8)](https://man.archlinux.org/man/vercmp.8.en) and
 [alpm-pkgver(7)](https://alpm.archlinux.page/specifications/alpm-pkgver.7.html).
+
+## Ownership
+
+For each path the caller supplies the claims of kept, removed and
+incoming packages and a disk observation. Count a leaf once per entry
+and a directory once per package, including parents of final entries.
+Removing a package retires its explicit entries. Directory removal
+means only removing an empty directory. Links are leaves. Never follow
+one to reach a child.
+
+The Rattle checker allows shared directories. It refuses two final
+leaves or a leaf and a directory at one path. A file can be displaced
+only by retiring its owner. An empty directory can give way to a file
+only if retired. A nonempty directory protects its children. Modified
+configuration and escaping paths are protected even from a sole owner.
+
+The proof covers any permutation of claims per path and both directions
+of acceptance on this model. Building the index and observing the disk
+are separate trust boundaries. A snapshot can become stale.

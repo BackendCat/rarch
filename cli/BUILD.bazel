@@ -2,5 +2,5 @@ load("@rattle//bazel:rules.bzl", "rattle_binary")
 
 rattle_binary(
     name = "judge",
-    deps = ["//versions", "@rattle//library/std"],
+    deps = ["//versions", "//owners", "@rattle//library/std"],
 )

@@ -1,0 +1,107 @@
+#![targets("x86_64-linux")]
+
+#[derive(Clone, Copy)]
+pub enum Claim {
+    KeepFile,
+    KeepDirectory,
+    RemoveFile,
+    RemoveDirectory,
+    AddFile,
+    AddDirectory,
+}
+
+#[derive(Clone, Copy)]
+pub enum Disk {
+    Missing,
+    File,
+    EmptyDirectory,
+    NonemptyDirectory,
+    Changed,
+    Outside,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Verdict {
+    Clear,
+    TwoOwners,
+    FileAndDirectory,
+    Unowned,
+    Configuration,
+    Escape,
+}
+
+// A child contributes a directory claim at every proper prefix.
+#[total]
+pub fn check(claims: &[Claim], disk: Disk) -> Verdict
+    ensures { result ≡ specs.check claims.now disk }
+{
+    use Claim::*;
+    let kept = count(claims, KeepFile);
+    let added = count(claims, AddFile);
+    let removed = count(claims, RemoveFile);
+    let folders = count(claims, KeepDirectory);
+    let created = count(claims, AddDirectory);
+    let deleted = count(claims, RemoveDirectory);
+
+    if let Disk::Outside = disk {
+        return Verdict::Escape;
+    }
+    if kept > 1 || added > 1 || (kept > 0 && added > 0) {
+        return Verdict::TwoOwners;
+    }
+    if (kept > 0 || added > 0) && (folders > 0 || created > 0) {
+        return Verdict::FileAndDirectory;
+    }
+
+    match disk {
+        Disk::Changed => {
+            if removed > 0 || added > 0 || created > 0 || deleted > 0 {
+                return Verdict::Configuration;
+            }
+        }
+        Disk::File => {
+            if removed == 0 && (added > 0 || created > 0 || deleted > 0) {
+                return Verdict::Unowned;
+            }
+        }
+        Disk::EmptyDirectory => {
+            if (added > 0 || removed > 0) && deleted == 0 {
+                return Verdict::Unowned;
+            }
+        }
+        Disk::NonemptyDirectory => {
+            if added > 0 || removed > 0 {
+                return Verdict::FileAndDirectory;
+            }
+        }
+        Disk::Missing | Disk::Outside => {}
+    }
+    Verdict::Clear
+}
+
+#[total]
+fn count(claims: &[Claim], kind: Claim) -> usize
+    ensures { result ≡ specs.count kind claims.now }
+{
+    let mut total = 0;
+    for &claim in claims {
+        if tag(claim) == tag(kind) {
+            total += 1;
+        }
+    }
+    total
+}
+
+#[total]
+fn tag(claim: Claim) -> u8
+    ensures { result ≡ specs.tag claim }
+{
+    match claim {
+        Claim::KeepFile => 0,
+        Claim::KeepDirectory => 1,
+        Claim::RemoveFile => 2,
+        Claim::RemoveDirectory => 3,
+        Claim::AddFile => 4,
+        Claim::AddDirectory => 5,
+    }
+}

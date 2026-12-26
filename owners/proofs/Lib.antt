@@ -1,0 +1,67 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from Rattle.owners.types use Claim, Disk
+from Rattle.owners.types.Claim use KeepFile, KeepDirectory, RemoveFile, RemoveDirectory, AddFile, AddDirectory
+from Rattle.owners.types.Disk use Missing, File, EmptyDirectory, NonemptyDirectory, Changed, Outside
+from Rattle.owners.types.Verdict use Clear
+from Rattle.owners.specs use check, decide, Safe, count, tag
+from RattleGenerated.Prelude use List, [], cond, eqb, refl, ℕ, ◌+◌, ◌∷◌, ◌≡◌
+from std.List use Perm, foldr
+use std.List.Perm as perm
+from native.Nat use ℕ_set
+from std.Path use ap, sym, ◌∙◌
+
+pub sound : (disk : Disk) (k a r d c z : ℕ) → decide disk k a r d c z ≡ Clear → Safe disk k a r d c z
+sound Missing k a r d c z ok = (grind, λ h. grind, tt)
+sound Outside k a r d c z ok = absurd (grind ok)
+sound File k a r d c z ok = (grind, λ h. grind, λ h. grind)
+sound Changed k a r d c z ok = (grind, λ h. grind, grind)
+sound EmptyDirectory k a r d c z ok = (grind, λ h. grind, λ h. grind)
+sound NonemptyDirectory k a r d c z ok = (grind, λ h. grind, grind)
+
+pub complete : (disk : Disk) (k a r d c z : ℕ) → Safe disk k a r d c z → decide disk k a r d c z ≡ Clear
+complete Missing k a r d c z safe = grind (safe.0, safe.1)
+complete Outside k a r d c z safe = absurd safe.2
+complete File k a r d c z safe = grind (safe.0, safe.1, safe.2)
+complete Changed k a r d c z safe = grind (safe.0, safe.1, safe.2)
+complete EmptyDirectory k a r d c z safe = grind (safe.0, safe.1, safe.2)
+complete NonemptyDirectory k a r d c z safe = grind (safe.0, safe.1, safe.2)
+
+abbrev add : Claim → Claim → ℕ → ℕ
+add k x n = cond (eqb (tag x) (tag k)) 1 0 + n
+
+as_fold : (k : Claim) (xs : List Claim) → count k xs ≡ foldr (add k) 0 xs
+unfolding foldr
+as_fold k [] = refl
+as_fold k (x ∷ xs) = ap (add k x) (as_fold k xs)
+
+unchanged : (k : Claim) (xs ys : List Claim) → Perm xs ys → count k xs ≡ count k ys
+unchanged k xs ys p = as_fold k xs ∙ perm.foldr-eq ℕ_set (add k) (λ x y n. omega) p 0 ∙ sym (as_fold k ys)
+
+pub any_order : (xs ys : List Claim) (disk : Disk) → Perm xs ys → check xs disk ≡ check ys disk
+any_order xs ys disk p = λ i. decide disk
+  (unchanged KeepFile xs ys p i) (unchanged AddFile xs ys p i) (unchanged RemoveFile xs ys p i)
+  (unchanged KeepDirectory xs ys p i) (unchanged AddDirectory xs ys p i) (unchanged RemoveDirectory xs ys p i)
+
+abbrev pub Path : Type 0
+Path = List ℕ
+
+abbrev pub Accepted : (Path → List Claim) → (Path → Disk) → Type 0
+Accepted plan disk = (p : Path) → check (plan p) (disk p) ≡ Clear
+
+abbrev pub SafePlan : (Path → List Claim) → (Path → Disk) → Type 0
+SafePlan plan disk = (p : Path) → Safe (disk p)
+  (count KeepFile (plan p)) (count AddFile (plan p)) (count RemoveFile (plan p))
+  (count KeepDirectory (plan p)) (count AddDirectory (plan p)) (count RemoveDirectory (plan p))
+
+pub plan_sound : (plan : Path → List Claim) (disk : Path → Disk) → Accepted plan disk → SafePlan plan disk
+plan_sound plan disk ok p = sound (disk p)
+  (count KeepFile (plan p)) (count AddFile (plan p)) (count RemoveFile (plan p))
+  (count KeepDirectory (plan p)) (count AddDirectory (plan p)) (count RemoveDirectory (plan p)) (ok p)
+
+pub plan_complete : (plan : Path → List Claim) (disk : Path → Disk) → SafePlan plan disk → Accepted plan disk
+plan_complete plan disk safe p = complete (disk p)
+  (count KeepFile (plan p)) (count AddFile (plan p)) (count RemoveFile (plan p))
+  (count KeepDirectory (plan p)) (count AddDirectory (plan p)) (count RemoveDirectory (plan p)) (safe p)

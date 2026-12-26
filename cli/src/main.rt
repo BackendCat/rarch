@@ -3,10 +3,15 @@
 
 use std::cmp::Ordering::{Equal, Greater, Less};
 use versions::{Part, Run, Version, compare};
+use owners::{Claim, Disk, check};
 
 fn main() {
     for line in std::io::stdin().lines() {
         let line = line.unwrap();
+        if let Some(row) = line.strip_prefix("@") {
+            ownership(row);
+            continue;
+        }
         let (left, right) = line.split_once(' ').unwrap();
         let order = compare(&version(left), &version(right));
         println!("{}", match order { Less => -1, Equal => 0, Greater => 1 });
@@ -44,4 +49,27 @@ fn part(text: &str) -> Part {
     }
 
     Part { runs, trailing: gap != 0 }
+}
+
+fn ownership(row: &str) {
+    let mut bytes = row.bytes();
+    let disk = match bytes.next().unwrap() {
+        b'-' => Disk::Missing,
+        b'f' => Disk::File,
+        b'd' => Disk::EmptyDirectory,
+        b'D' => Disk::NonemptyDirectory,
+        b'!' => Disk::Changed,
+        b'/' => Disk::Outside,
+        _ => panic!("unknown disk state"),
+    };
+    let claims: Vec<Claim> = bytes.map(|claim| match claim {
+        b'k' => Claim::KeepFile,
+        b'K' => Claim::KeepDirectory,
+        b'r' => Claim::RemoveFile,
+        b'R' => Claim::RemoveDirectory,
+        b'a' => Claim::AddFile,
+        b'A' => Claim::AddDirectory,
+        _ => panic!("unknown claim"),
+    }).collect();
+    println!("{:?}", check(&claims, disk));
 }

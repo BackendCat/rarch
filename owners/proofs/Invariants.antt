@@ -1,0 +1,13 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use length, ◌+◌, ◌≡◌, ◌≤◌
+from Rattle.owners.crate.given use count-given
+from Rattle.owners.specs use count as occurrences
+
+abbrev pub count {𝓁} : count-given {𝓁, _}
+count = record {
+  loop-claim = λ now.
+    (now.total + occurrences now.kind now.claim-iterator ≡ occurrences now.kind now.claims.now)
+    × (now.total + length now.claim-iterator ≤ length now.claims.now);
+}
