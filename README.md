@@ -60,6 +60,10 @@ A file in `/etc` can be outside the incoming package's backup list. When
 pacman replaces your edit outright, rarch explains that on standard error.
 Keep a copy before upgrading. For a systemd unit, use an override where possible.
 
+Check the file rules in `pacman.conf` too. With `NoUpgrade`, an existing
+file can stay and get a new default beside it even outside the backup list.
+`NoExtract` skips extraction. The old package can still remove a plain file.
+
 A pending `.pacnew` may already match the incoming default. In that case
 rarch can say `stays` for the active edit and still mention the pending
 file. A `lost` side file could be an older default or a merge you started.
@@ -88,6 +92,7 @@ For a local AUR build, give rarch a folder containing just the finished
 archives you intend to install together. It does not run an AUR helper or
 resolve dependencies in folder mode. A normal run follows pacman's
 `IgnorePkg`. A folder asks about every supplied archive.
+Check again if the package set, repository data or file rules change.
 
 ## What it reads, fetches and leaves
 
