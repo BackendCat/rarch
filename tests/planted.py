@@ -31,7 +31,7 @@ TESTS = [
     ("NO_COLOR also hides progress", "rarchlib/progress.py", '"NO_COLOR" not in os.environ', "True", "progress.Terminal.test_quiet"),
     ("another cache can save the download", "rarchlib/heads.py", "for cache in caches:", "for cache in caches[:1]:",
      "heads.Fetch.test_second_cache_before_network"),
-    ("a kept owner of a side name counts", "rarchlib/batches.py", "where base=?1)", "where 0)",
+    ("a kept owner of a side name counts", "rarchlib/batches.py", "where base=?)", "where base=? and 0)",
      "batches.Owners.test_competing_claims_and_side_names"),
     ("a file can pass to another package", "rarchlib/batches.py", "list(new.values())", "list(reversed(new.values()))",
      "batches.Table.test_all_combinations"),
