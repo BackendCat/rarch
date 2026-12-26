@@ -1,6 +1,6 @@
 # What rarch promises
 
-The rows are about version 0.2.1. *Proof*: AnTT, the prover of Rattle, checked the theorem or contract for every input, in a
+The rows describe version 0.2.1 and the new `--strict` option in this source tree. *Proof*: AnTT, the prover of Rattle, checked the theorem or contract for every input, in a
 build with proofs. *Tests* are named `file: function` or by their table in `tests/`, and include comparisons with pacman itself.
 *Nothing*: it is meant, and no check holds it.
 
@@ -43,7 +43,8 @@ Python: tested, not proved.
 | A package that can't be read or fetched is named, and the status is 2. What was found stays in the answer | tests | `upgrade.py: test_damaged_and_missing_packages_hide_nothing` |
 | Without package lists, with damaged ones, or while pacman works, there is no answer and status 2 | tests | `upgrade.py: test_no_list`, `test_damaged_lists_from_the_server`, `test_locked`; `judge.py: test_damaged_database` |
 | The tested cuts and bit changes give the same lists or an error | tests: each seventh cut, 300 changed bits | `judge.py: test_every_cut_and_many_flips` |
-| Status 0 can include warnings about unreadable folders, scripts and pacman versions. No loss, disuse or refusal was reported | tests | `upgrade.py: test_folder_that_only_root_can_open`, `test_script`, `test_other_version_of_pacman` |
+| By default status 0 can include warnings about unreadable folders, scripts and pacman versions. No loss, disuse or refusal was reported | tests | `upgrade.py: test_folder_that_only_root_can_open`, `test_script`, `test_other_version_of_pacman` |
+| `--strict` gives 2 for those warnings, reported pacman plan warnings and denied file reads. Known losses stay visible. Merge advice alone still permits 0 | tests | `upgrade.py: Edits`, `test_ignored_package`, `test_other_version_of_pacman`, `test_pending_default_again` |
 
 **Have nothing changed**
 
@@ -84,6 +85,7 @@ pacman alone wrote them. See `upgrade.py: test_untouched_default_outlives_two_pa
 - **What install scripts and hooks do.** Read `/usr/share/libalpm/hooks` and the package's `.INSTALL` if it matters.
 - **Modes, owners, access lists.** pacman sets them as the package has them. Not reported.
 - **An edit in `/usr` with the old size and date**, as after `touch -r`.
+- **The contents of an unreadable file.** Even in `/etc`, the default preview can silently miss an edit with the old size and date. `--strict` flags denied reads.
 - **A `.pacnew` in a folder that only root can open.** rarch says how many files are in such folders.
 - **What the merge should be.** Use `pacdiff`.
 - **Edits of files that no package owns.** pacman leaves them alone, or refuses.

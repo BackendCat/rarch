@@ -20,11 +20,20 @@ ERRORS = (*heads.ERRORS, subprocess.SubprocessError, sqlite3.Error, OverflowErro
 
 
 def main():
-    parser = ArgumentParser(prog="rarch", description="Before pacman -Syu: which of your edits to installed files "
-                            "would it replace or put out of use? Reads only.")
+    parser = ArgumentParser(
+        prog="rarch", description="Before pacman -Syu: which of your edits to installed files "
+        "would it replace or put out of use? Reads only.",
+        epilog="Run rarch --strict or rarch --strict FOLDER to get status 2 for the warnings above. "
+        "Status 2 also covers a missing or incomplete answer. Known losses stay visible. "
+        "Otherwise, status 1 means lost, off or refuse and status 0 means none reported. "
+        "Merge advice alone does not change the status. "
+        "Review hooks and possible missed edits even at 0. A later transaction can differ.")
     parser.add_argument("packages", nargs="?", type=Path, metavar="FOLDER",
                         help="ask about the packages in this folder, as for pacman -U FOLDER/*, instead of -Syu")
     parser.add_argument("--all", action="store_true", help="list each edit, also those that stay as they are")
+    parser.add_argument("--strict", action="store_true",
+                        help="return 2 for files in inaccessible folders, denied reads, package install scripts, "
+                        "reported pacman plan warnings or a pacman version outside 7.1")
     parser.add_argument("--root", type=Path, help="another system, as in pacman --root")
     parser.add_argument("--dbpath", type=Path, help="as in pacman --dbpath")
     parser.add_argument("--cachedir", type=Path, help="as in pacman --cachedir")
@@ -90,7 +99,8 @@ def check(args, work, progress):
         troubles.append("pacman changed the installed packages during the check, run rarch again")
     progress.clear()
     try:
-        status = answer.tell(options.root, change, report, disk, troubles, notes, args.all, received, time.monotonic() - start)
+        status = answer.tell(options.root, change, report, disk, troubles, notes, args.all, received,
+                             time.monotonic() - start, strict=args.strict)
         sys.stdout.flush()
         return status
     except OSError as error:

@@ -11,7 +11,7 @@ import subprocess
 import tarfile
 import time
 
-from fixtures import B, RARCH, System, pacman
+from fixtures import B, RARCH, TIME, System, pacman
 
 NEW = ".pacnew"
 SAVED = ".pacsave"
@@ -35,6 +35,7 @@ class Edits(System):
         self.install(extra=B)
         self.put("etc/x", "edit")
         self.publish(self.new(extra=B))
+        self.assertEqual([row[0] for row in self.rarch(0, "--strict")], ["merge"])
         self.upgrade(0, [("merge", "etc/x")], {"x": "edit", "x" + NEW: "new"})
         self.assertIn("Compare", self.errors)
         self.assertNotIn("No new .pacnew", self.errors)
@@ -129,6 +130,8 @@ class Edits(System):
     def test_script(self):
         self.install()
         self.publish(self.new(files={"etc/x": "new", ".INSTALL": "post_upgrade() { :; }\n"}))
+        self.assertEqual(self.rarch(2, "--strict"), [])
+        self.assertIn("run a script", self.errors)
         self.upgrade(0, [], {"x": "new"})
         self.assertIn("1 of them run a script of their own", self.errors)
 
@@ -148,15 +151,46 @@ class Edits(System):
         self.assertNotIn("etc/z", reply.stdout)
         self.assertEqual((self.root / "etc/x").stat(), before)
 
+    def test_strict_unreadable_file(self):
+        self.install()
+        self.publish(self.new())
+        path = self.root / "etc/x"
+        self.put("etc/x", "own")
+        path.chmod(0)
+        self.addCleanup(path.chmod, 0o644)
+        for date, code in ((1, 1), (TIME, 0)):
+            os.utime(path, (date, date))
+            for flags, expected in (([], code), (["--strict"], 2)):
+                reply = subprocess.run([RARCH, "--config", self.config, *flags], capture_output=True, text=True, timeout=60)
+                self.assertEqual(reply.returncode, expected, reply.stderr)
+                self.assertEqual("lost    " in reply.stdout, date != TIME)
+                self.assertNotIn("etc/x", reply.stderr)
+                self.assertEqual("could not read" in reply.stderr, bool(flags))
 
     def test_folder_that_only_root_can_open(self):
         self.install(files={"etc/x": "old", "etc/shut/kept": "old"}, extra="backup = etc/shut/kept\n")
         self.put("etc/shut/kept", "edit")
+        self.put("etc/shut/kept.pacnew", "unfinished")
         self.publish(self.new(files={"etc/x": "new", "etc/shut/kept": "new"}, extra="backup = etc/shut/kept\n"))
         (self.root / "etc/shut").chmod(0)
         self.addCleanup((self.root / "etc/shut").chmod, 0o755)
         self.assertEqual(self.rarch(0), [])
         self.assertIn("1 files are in folders that only root can open", self.errors)
+        for options in ([], [self.base / "repo"]):
+            self.assertEqual(self.rarch(2, "--strict", *options), [])
+            self.assertIn("only root can open", self.errors)
+            self.assertNotIn("shut", self.errors)
+        self.put("etc/x", "visible")
+        self.assertEqual([row[:2] for row in self.rarch(1)], [("lost", "etc/x")])
+        self.assertEqual([row[:2] for row in self.rarch(2, "--strict")], [("lost", "etc/x")])
+        self.assertNotIn("shut", self.errors)
+        (self.root / "etc/shut").chmod(0o755)
+        self.assertEqual([row[:2] for row in self.rarch(1, "--strict")],
+                         [("lost", "etc/shut/kept.pacnew"), ("lost", "etc/x"), ("merge", "etc/shut/kept")])
+        pacman(self.base, "-Syu")
+        self.assertEqual((self.root / "etc/shut/kept").read_bytes(), b"edit")
+        self.assertEqual((self.root / "etc/shut/kept.pacnew").read_bytes(), b"new")
+        self.assertEqual((self.root / "etc/x").read_bytes(), b"new")
 
     def test_ordinary_file_where_only_root_can_look(self):
         self.install(files={"etc/x": "old", "etc/shut/plain": "old"})
@@ -176,6 +210,7 @@ class Beside(System):
         pacman(self.base, "-U", self.new(extra=B))
         os.utime(self.root / "etc/x.pacnew", (1, 1))
         self.publish(self.new(extra=B, version="3-1"))
+        self.assertEqual([row[0] for row in self.rarch(0, "--strict")], ["stays"])
         self.upgrade(0, [("stays", "etc/x")], {"x": "edit", "x.pacnew": "new"})
         self.assertIn("Existing .pacnew matches", self.errors)
         self.assertIn("Compare", self.errors)
@@ -358,6 +393,8 @@ class Policy(System):
         self.install()
         self.put("etc/x", "edit")
         self.publish(self.new(), policy="IgnorePkg = one\n")
+        self.assertEqual(self.rarch(2, "--strict"), [])
+        self.assertIn("ignoring package upgrade", self.errors)
         self.upgrade(0, [], {"x": "edit"})
         self.assertIn("ignoring package upgrade", self.errors)
         self.assertNotIn(".pacnew", self.errors)
@@ -531,7 +568,10 @@ class Plan(System):
         (tools / "pacman").write_text('#!/bin/sh\n[ "$1" = --version ] && echo " .--.  Pacman v8.0.1 - libalpm v17.0.0" && exit\n'
                                       'exec /usr/bin/pacman "$@"\n')
         (tools / "pacman").chmod(0o755)
-        self.rarch(0, env=dict(os.environ, PATH=f"{tools}:{os.environ['PATH']}"))
+        env = dict(os.environ, PATH=f"{tools}:{os.environ['PATH']}")
+        self.rarch(0, env=env)
+        self.assertIn("this is version 8.0, and rarch was tested with 7.1", self.errors)
+        self.assertEqual(self.rarch(2, "--strict", env=env), [])
         self.assertIn("this is version 8.0, and rarch was tested with 7.1", self.errors)
 
     def test_answer_that_cannot_be_written(self):

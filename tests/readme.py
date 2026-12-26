@@ -17,6 +17,10 @@ assert table == set(WORDS), (table, WORDS)
 text = subprocess.run([sys.executable, TOP / "rarch", "--help"], text=True, capture_output=True, check=True).stdout
 options = set(re.findall(r"--[a-z]+", text)) - {"--help", "--version"}
 assert options <= set(re.findall(r"--[a-z]+", readme)), options
+help_text = " ".join(text.split())
+assert "rarch --strict FOLDER" in help_text and "rarch --strict FOLDER" in readme
+for code in range(3):
+    assert f"status {code}" in help_text.lower() and f"| {code} |" in readme
 assert f'version = "{VERSION}"' in (TOP / "MODULE.bazel").read_text()
 assert set(re.findall(r"rarch-(\d+\.\d+\.\d+)-linux", readme)) == {VERSION}
 assert readme.isascii()

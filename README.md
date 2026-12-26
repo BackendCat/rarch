@@ -5,6 +5,8 @@ It runs as an ordinary user and leaves the installed files and pacman's lists al
 
 **Read the warnings on standard error even with exit status 0.** rarch can miss an edited `.pacnew` in a folder only root can open. Install scripts and hooks can change more files. rarch was tested with pacman 7.1. Check the plan again before you upgrade. A later `pacman -Syu` can fetch different packages.
 
+For scripts, [`rarch --strict`](#stopping-an-upgrade) also returns 2 when a warning needs review. This option requires a build from this source tree. The 0.2.1 download below does not have it.
+
 [![proved build](https://github.com/BackendCat/rarch/actions/workflows/proved.yml/badge.svg)](https://github.com/BackendCat/rarch/actions/workflows/proved.yml)
 [![platform: x86-64 Arch Linux](https://img.shields.io/badge/platform-x86--64%20Arch%20Linux-e9a93c)](#limits)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -84,11 +86,24 @@ preview covers only files touched by the selected packages.
 
 ### Stopping an upgrade
 
+Run `rarch --strict` to check the next upgrade or `rarch --strict FOLDER` to
+check local packages. Add `--all` to show more lines with either command.
+
 | Exit status | Meaning |
 |---|---|
-| 0 | rarch reports no `lost`, `off` or `refuse`. There may still be `merge`, `back` and warnings |
-| 1 | rarch reports `lost`, `off` or `refuse` |
-| 2 | No answer or an incomplete one. Check `unknown` and standard error |
+| 0 | No `lost`, `off` or `refuse` reported. There may be `merge` or `back`. Without `--strict`, the warnings below can also give 0 |
+| 1 | At least one `lost`, `off` or `refuse` and no reason for status 2 |
+| 2 | No answer, an incomplete one or, with `--strict`, a warning listed below. Check standard error and the report, including any known losses |
+
+`--strict` returns 2 for files hidden by folder permissions, denied file
+reads, install scripts in incoming packages, plan warnings reported from
+pacman (including ignored upgrades) and pacman versions outside 7.1.
+An unreadable file can have the expected size and date even after an edit.
+These warnings mean that more review is needed. They do not establish a loss.
+Merge advice, a matching `.pacnew` and download statistics leave the status alone.
+
+Even at 0, review hooks and any edits rarch could have missed. Check the
+plan again before upgrading. A later transaction may differ.
 
 After Ctrl-C the shell usually reports 130. Run the upgrade separately after reading the answer.
 
@@ -120,11 +135,11 @@ A small program decides the outcome for each file. It is written in [Rattle](htt
 ## Limits
 
 - Install scripts and hooks can change files too. rarch doesn't foresee that.
-- Outside `/etc`, rarch can miss an edit that keeps the package's size and modification time. In `/etc` it checks readable regular files by content.
+- Outside `/etc`, rarch can skip reading a file with the package's size and modification time. Even `--strict` can miss such an edit. In `/etc` it checks readable regular files by content.
 - Changed modes and owners aren't reported, only contents and links.
-- A file that only root can read counts as edited if its size or date changed. In a folder only root can open, pacman may overwrite a pending `.pacnew` without rarch listing it.
+- A file that only root can read counts as edited if its size or date changed. Otherwise the default preview can miss the edit without a warning. In a folder only root can open, pacman may overwrite a pending `.pacnew` without rarch listing it.
 - rarch trusts the package lists. It does not check package signatures or read through each archive to check for damage.
-- rarch was tested with pacman 7.1. It warns about other major or minor versions and can still return 0.
+- rarch was tested with pacman 7.1. It warns about other major or minor versions and can still return 0 without `--strict`.
 
 ## Compared to
 

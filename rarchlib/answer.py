@@ -65,7 +65,7 @@ class Report:
             lines["lost"].append((path, f"your link to {shown(target)}, pacman {then}"))
 
 
-def tell(root, change, report, disk, troubles, notes, everything, received, seconds):
+def tell(root, change, report, disk, troubles, notes, everything, received, seconds, *, strict):
     lines, hidden = report.lines, report.hidden
     for folder, count in report.unseen.items():
         lines["unknown"].append((folder, f"only root can look into it, {count} names to check"))
@@ -106,8 +106,13 @@ def tell(root, change, report, disk, troubles, notes, everything, received, seco
     if scripts:
         print(f"{scripts} of them run a script of their own, and rarch can't foresee what it changes.", file=sys.stderr)
     if hidden:
-        print(f"{hidden} files are in folders that only root can open. An edit there stays, but a .pacnew that you "
-              "changed would be replaced.", file=sys.stderr)
+        if strict:
+            print(f"Files in folders that only root can open: {hidden}. An edited .pacnew there could be lost.", file=sys.stderr)
+        else:
+            print(f"{hidden} files are in folders that only root can open. An edit there stays, but a .pacnew that you "
+                  "changed would be replaced.", file=sys.stderr)
+    if strict and disk.unreadable:
+        print(f"Files rarch could not read: {disk.unreadable}. Size and date alone can miss an edit.", file=sys.stderr)
     for note in notes:
         print(f"pacman: {note}", file=sys.stderr)
     for trouble in troubles[:SHOWN]:
@@ -115,7 +120,7 @@ def tell(root, change, report, disk, troubles, notes, everything, received, seco
     if len(troubles) > SHOWN:
         print(f"not checked: and {len(troubles) - SHOWN} more packages", file=sys.stderr)
     print(f"{seconds:.0f} s, {received / 1e6:.1f} MB of lists fetched to a temporary folder, which is deleted.", file=sys.stderr)
-    if troubles or lines["unknown"]:
+    if troubles or lines["unknown"] or (strict and (hidden or scripts or notes or disk.unreadable)):
         return 2
     return 1 if lines["lost"] or lines["off"] or lines["refuse"] else 0
 

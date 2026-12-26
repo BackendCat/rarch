@@ -28,6 +28,12 @@ PROOFS = [
 
 # The same for the parts in Python, and the test that has to notice.
 TESTS = [
+    ("strict counts hidden backups", "rarchlib/answer.py", "hidden or scripts", "scripts",
+     "upgrade.Edits.test_folder_that_only_root_can_open"),
+    ("strict reaches the report", "rarchlib/command.py", "strict=args.strict", "strict=False",
+     "upgrade.Edits.test_script"),
+    ("matching metadata can hide a denied read", "rarchlib/disk.py", "self.unreadable += 1", "self.unreadable += int(not untouched)",
+     "upgrade.Edits.test_strict_unreadable_file"),
     ("NO_COLOR also hides progress", "rarchlib/progress.py", '"NO_COLOR" not in os.environ', "True", "progress.Terminal.test_quiet"),
     ("another cache can save the download", "rarchlib/heads.py", "for cache in caches:", "for cache in caches[:1]:",
      "heads.Fetch.test_second_cache_before_network"),

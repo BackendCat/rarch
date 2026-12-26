@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Run `rarch --strict` to get status 2 for files behind folder permissions,
+  denied reads, package install scripts, reported pacman plan warnings or a
+  pacman version outside 7.1. The report still lists known losses.
+  Without the option, statuses and output are unchanged.
+
 ## 0.2.1 - 2026-12-26
 
 0.2.0 was never published. Its tag exists, but it has no download.
