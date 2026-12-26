@@ -107,7 +107,8 @@ def main():
         if not exists(marker, stat.S_ISREG):
             sys.exit(f"Check the existing directory {PRIVATE} first.")
         parents, files = json.loads(marker.read_text())
-        if files != inventory(PRIVATE):
+        # Restore missing pieces on enable. Only remove what we recognize.
+        if not inventory(PRIVATE).items() <= files.items():
             sys.exit(f"Files in {PRIVATE} have changed. Check them first.")
         created.update(parents)
     elif HOOK.exists():

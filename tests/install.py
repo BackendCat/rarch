@@ -52,6 +52,10 @@ try:
     assert snapshot() == installed
 finally:
     (source / "away").rename(judge)
+# Recover a missing checker without deleting the rest by hand.
+(private / "rarchlib/judge").unlink()
+switch("enable")
+assert snapshot() == installed
 extra = private / "mine"
 extra.write_text("keep")
 switch("enable", ok=False)
@@ -65,6 +69,7 @@ for action in ("enable", "remove"):
     switch(action, ok=False)
     assert entry.read_text() == "changed"
 entry.write_bytes(saved)
+entry.unlink()
 switch("remove")
 assert snapshot() == before
 for target in (private, hook):
