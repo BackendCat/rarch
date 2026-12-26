@@ -119,6 +119,23 @@ class Upgrade(Fixture):
         self.compare(0, {"x": "new", "x.pacsave": "edit", "x.pacsave.1": "review",
                          "x.pacsave.2": "earlier"}, "saved at 'etc/x.pacsave'", "moved to 'etc/x.pacsave.1'")
 
+    def test_numbered_save_across_gap(self):
+        self.old(extra=B)
+        self.put("edit")
+        self.old("zztwo", {"etc/x.pacsave.2": "earlier"})
+        self.repo(self.new())
+        self.compare(2, {"x": "new", "x.pacsave": "edit", "x.pacsave.3": "earlier"},
+                     "numbered save 'etc/x.pacsave.2' claimed by zztwo")
+
+    def test_owned_rotation_target(self):
+        self.old(extra=B)
+        self.put("edit")
+        self.put("review", "x.pacsave")
+        self.old("zztwo", {"etc/x.pacsave.1": "earlier"})
+        self.repo(self.new())
+        self.compare(2, {"x": "new", "x.pacsave": "edit", "x.pacsave.1": "review",
+                         "x.pacsave.2": "earlier"}, "Unknown 'etc/x'", "owned by zztwo")
+
     def handoff(self, extra):
         self.old(extra=B)
         self.put("edit")

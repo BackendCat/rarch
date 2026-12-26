@@ -2,7 +2,7 @@ from RattleGenerated.Prelude use
   List, Bool, Some, None, Option, [], cond, eqb, true, false, ℕ, ◌∷◌, ◌++◌, ◌≡◌, ◌&&◌, ◌||◌, not
 from Rattle.paths.types use Entry, Claim, Mark, Role, Kind
 from Rattle.paths.types.Role use Keep, Retire, Add
-from Rattle.paths.types.Kind use Leaf, Directory, Pending, Saved
+from Rattle.paths.types.Kind use Leaf, Directory, Pending, Saved, Rotated
 from Rattle.core.specs.Traits.Cmp use list_eq
 from Rattle.std.specs.Collections.Hashed use Map, lookup, AreDistinct
 
@@ -23,6 +23,13 @@ pending path = path ++ [ 46, 112, 97, 99, 110, 101, 119 ]
 abbrev pub saved : Path → Path
 saved path = path ++ [ 46, 112, 97, 99, 115, 97, 118, 101 ]
 
+abbrev pub rotated : Path → Path
+rotated path = saved path ++ [ 46, 49 ]
+
+abbrev pub rotation : Entry → Role → List (Path × Mark)
+rotation e Retire = cond e.claim.item.backup [ pair (rotated e.path) e.claim Rotated ] []
+rotation e _ = []
+
 abbrev pub active : Role → Bool
 active Keep = false
 active Retire = true
@@ -36,7 +43,8 @@ contribution e =
   parents e.claim [] e.path ++
   [ pair e.path e.claim (cond e.claim.directory Directory Leaf) ] ++
   cond (beside e.claim)
-    [ pair (pending e.path) e.claim Pending, pair (saved e.path) e.claim Saved ] []
+    ([ pair (pending e.path) e.claim Pending, pair (saved e.path) e.claim Saved ]
+      ++ rotation e e.claim.role) []
 
 abbrev pub expand : List Entry → List (Path × Mark)
 expand [] = []

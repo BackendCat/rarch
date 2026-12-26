@@ -1,10 +1,10 @@
 from RattleGenerated.Prelude use
   List, Bool, Option, None, Some, [], cond, eqb, ltb, not, false, true, ℕ, ◌∷◌, ◌++◌, ◌&&◌, ◌||◌, ◌≡◌
 from Rattle.std.specs.Collections.Hashed use Map, lookup
-from Rattle.paths.specs use Path, Index, Complete, active, at_path, pending, saved, same
+from Rattle.paths.specs use Path, Index, Complete, active, at_path, pending, saved, rotated, same
 from Rattle.paths.types use Mark, Role, Kind, Entry
 from Rattle.paths.types.Role use Keep, Add, Retire
-from Rattle.paths.types.Kind use Leaf, Directory, Pending, Saved
+from Rattle.paths.types.Kind use Leaf, Directory, Pending, Saved, Rotated
 from Rattle.files.types use Family, Item, Change
 from Rattle.files.specs use judge
 from Rattle.owners.types use Claim, Disk, Verdict
@@ -38,6 +38,7 @@ account g Retire Directory it = record g { directory = it.owner; direct = true }
 account g Add Directory _ = record g { direct = true }
 account g _ Pending _ = record g { auxiliary = true }
 account g _ Saved _ = record g { auxiliary = true }
+account g _ Rotated _ = record g { auxiliary = true }
 account g _ _ _ = g
 
 abbrev pub step : Group → Mark → Group
@@ -115,6 +116,10 @@ abbrev pub directory_at_file : Verdict → Disk → Bool
 directory_at_file Unowned EmptyDirectory = true
 directory_at_file _ _ = false
 
+abbrev pub vacant_rotation : Option ℕ → Option ℕ → Bool
+vacant_rotation (Some _) (Some owner) = eqb owner 0
+vacant_rotation _ _ = false
+
 abbrev pub resolve : Index → Path → Observations → Group → Seen → Verdict → Answer
 resolve index path obs g d v =
   cond (directory_at_file v d.disk) Unknown
@@ -123,8 +128,10 @@ resolve index path obs g d v =
   (cond (ltb 0 g.directory && ltb 0 g.incoming.owner && not (eqb g.directory g.incoming.owner))
     DirectoryTransfer
   (cond (not (needs_bytes path g) || (eqb g.old.owner 0 && eqb g.incoming.owner 0)) OwnershipOnly
+  (cond (g.old.backup && not (vacant_rotation
+     (bytes (evidence obs (rotated path))) (at_side index (rotated path)))) Unknown
     (answer g.old g.incoming
-      (judge g.old g.incoming (record { hold = g.hold; skip = d.skip }) (observed index path obs d)))))))
+      (judge g.old g.incoming (record { hold = g.hold; skip = d.skip }) (observed index path obs d))))))))
 
 abbrev pub inspect : Index → Path → Observations → Group → List Claim → Option Seen → Answer
 inspect _ _ _ _ _ None = Unobserved

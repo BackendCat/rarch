@@ -175,6 +175,7 @@ fn labels(marks: &[Mark]) -> String {
             (Role::Add, Kind::Directory) => 'A',
             (_, Kind::Pending) => 'p',
             (_, Kind::Saved) => 's',
+            (_, Kind::Rotated) => 't',
         };
         names.push(label);
         names.push_str(&mark.claim.item.owner.to_string());

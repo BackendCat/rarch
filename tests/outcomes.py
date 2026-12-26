@@ -137,7 +137,10 @@ def predictions(cases):
             lines.append(f"+r 1 {retire} {int(row.old_backup)} {alphabet.index(row.old)} 0 {hold}\t{path}")
         if row.new:
             lines.append(f"+a {owner} {step} {int(row.new_backup)} {alphabet.index(row.new)} 0 {hold}\t{path}")
-        for suffix, content in (("", row.disk), (".pacnew", row.pending), (".pacsave", row.saved)):
+        slots = [("", row.disk), (".pacnew", row.pending), (".pacsave", row.saved)]
+        if row.old_backup:
+            slots.append((".pacsave.1", "w" if row.saved else ""))
+        for suffix, content in slots:
             kind = "f" if content else "-"
             lines.append(f":{kind} {alphabet.index(content)} {int(row.exclude)}\t{path}{suffix}")
     lines.append("=")
@@ -147,7 +150,7 @@ def predictions(cases):
         if name in answers:
             raise AssertionError(f"duplicate answer for {name!r}")
         answers[name] = answer
-    if len(answers) != 3 * len(cases) + 1:
+    if len(answers) != 3 * len(cases) + 1 + sum(row.old_backup for row in cases.values()):
         raise AssertionError(f"incomplete path coverage, got {len(answers)} rows")
     for path, row in cases.items():
         verdict, *values = answers[path].split()

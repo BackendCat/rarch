@@ -3,7 +3,7 @@
 
 use files::{Change, Family, Item, Policy, judge};
 use owners::{Claim, Disk, Verdict, check};
-use paths::{Entry, Index, Kind, Mark, Role, pending, project, saved};
+use paths::{Entry, Index, Kind, Mark, Role, pending, project, saved, rotated};
 use std::collections::HashMap;
 
 #[derive(Clone, Copy)]
@@ -113,6 +113,13 @@ fn resolve(index: &Index, path: &Vec<u8>, obs: &Observations, g: Group, d: Seen,
         return Answer::OwnershipOnly;
     }
 
+    if g.old.backup {
+        let r = rotated(path);
+        match (bytes(evidence(obs, &r)), side_default(index, &r)) {
+            (Some(_), Some(0)) => {}
+            _ => return Answer::Unknown,
+        }
+    }
     let policy = Policy { hold: g.hold, skip: d.skip };
     let disk = observed(index, path, obs, d);
     match judge(g.old, g.incoming, policy, disk) {
@@ -171,7 +178,7 @@ fn account(g: Group, role: Role, kind: Kind, it: Item) -> Group
         (Role::Add, Kind::Leaf) => Group { incoming: it, direct: true, ..g },
         (Role::Retire, Kind::Directory) => Group { directory: it.owner, direct: true, ..g },
         (Role::Add, Kind::Directory) => Group { direct: true, ..g },
-        (_, Kind::Pending | Kind::Saved) => Group { auxiliary: true, ..g },
+        (_, Kind::Pending | Kind::Saved | Kind::Rotated) => Group { auxiliary: true, ..g },
         _ => g,
     }
 }
@@ -218,7 +225,7 @@ fn roles(marks: &[Mark]) -> Vec<Claim>
             (Role::Keep, Kind::Directory) => out.push(Claim::KeepDirectory),
             (Role::Retire, Kind::Directory) => out.push(Claim::RemoveDirectory),
             (Role::Add, Kind::Directory) => out.push(Claim::AddDirectory),
-            (_, Kind::Pending | Kind::Saved) => {}
+            (_, Kind::Pending | Kind::Saved | Kind::Rotated) => {}
         }
     }
     out

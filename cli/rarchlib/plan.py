@@ -113,7 +113,7 @@ def project(change: Change, hold=lambda path: False) -> Projection:
         marks = set()
         for label in claims:
             owner = names.get(int(label[1:].removesuffix("*")))
-            if owner is None or label[0] not in "karKARps":
+            if owner is None or label[0] not in "karKARpst":
                 raise ValueError(f"bad claim at {path!r}")
             marks.add(Mark(label[0], owner, label.endswith("*")))
         rows[path] = tuple(sorted(marks, key=lambda m: (m.role, m.owner, m.backup)))

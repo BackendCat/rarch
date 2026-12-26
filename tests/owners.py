@@ -40,7 +40,8 @@ class Owners(TestCase):
         kept = Package("other", "1-1", ("etc/d/file.pacnew",), hashes={"etc/d/file.pacnew": "theirs"})
         for installed in permutations((before, kept)):
             plan = project(Change(installed, frozenset(["first"]), (package("first"), after)))
-            keys = {"etc", "etc/d", "etc/d/file", "etc/d/file.pacnew", "etc/d/file.pacsave"}
+            keys = {"etc", "etc/d", "etc/d/file", "etc/d/file.pacnew", "etc/d/file.pacsave",
+                    "etc/d/file.pacsave.1"}
             self.assertEqual(set(plan.rows), keys)
             self.assertEqual({m.owner for m in plan.rows["etc/d/file.pacnew"]}, {"first", "second", "other"})
             disk = {key: Observation("-", "") for key in keys}
@@ -51,7 +52,7 @@ class Owners(TestCase):
             for key in keys:
                 missing = review(plan, {k: v for k, v in disk.items() if k != key})
                 self.assertEqual(missing[key], "Unobserved")
-                if key.endswith((".pacsave", ".pacnew")):
+                if key.endswith((".pacsave", ".pacnew", ".pacsave.1")):
                     self.assertEqual(missing["etc/d/file"], "Unknown")
 
     def test_ambiguous_retirement(self):

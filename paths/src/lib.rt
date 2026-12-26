@@ -31,6 +31,7 @@ pub enum Kind {
     Directory,
     Pending,
     Saved,
+    Rotated,
 }
 
 #[derive(Clone, Copy)]
@@ -54,6 +55,14 @@ pub fn saved(path: &[u8]) -> Vec<u8>
 {
     let mut name = path.to_vec();
     name.extend_from_slice(b".pacsave");
+    name
+}
+
+pub fn rotated(path: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.rotated path.now }
+{
+    let mut name = saved(path);
+    name.extend_from_slice(b".1");
     name
 }
 
@@ -83,6 +92,11 @@ fn contribute(e: &Entry, out: &mut Vec<(Vec<u8>, Mark)>)
     if beside(claim) {
         out.push((pending(&e.path), Mark { claim, kind: Kind::Pending }));
         out.push((saved(&e.path), Mark { claim, kind: Kind::Saved }));
+        if let Role::Retire = claim.role {
+            if claim.item.backup {
+                out.push((rotated(&e.path), Mark { claim, kind: Kind::Rotated }));
+            }
+        }
     }
 }
 

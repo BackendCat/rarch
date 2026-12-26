@@ -128,15 +128,29 @@ def synced(options, installed, stamp, download, errors):
     return tuple(packages), removed
 
 
+def numbered_claims(change, plan):
+    # The proof names the first rotation. An arbitrary number of older
+    # copies can also move. Decline interaction with any declared owner.
+    for package in (*change.installed, *change.add):
+        for entry in package.files:
+            if ".pacsave." not in entry:
+                continue
+            base, _, tail = entry.rpartition(".pacsave.")
+            number = tail.split("/", 1)[0]
+            if number.isdecimal() and any(m.role == "t" for m in plan.rows.get(base + ".pacsave.1", ())):
+                yield f"numbered save {entry!r} claimed by {package.name} may move"
+
+
 def display(change, plan, answers, disk, errors):
     losses, notices, conflicts = [], [], []
+    errors.extend(sorted(set(numbered_claims(change, plan))))
     for path, answer in sorted(answers.items()):
         marks = plan.rows[path]
         if isinstance(answer, Outcome):
             describe(path, answer, plan, disk[path], losses, notices, conflicts)
         elif answer in INCOMPLETE:
             errors.append(f"{answer} {path!r} - check file type, defaults and overlapping writes")
-            for suffix in (".pacnew", ".pacsave"):
+            for suffix in (".pacnew", ".pacsave", ".pacsave.1"):
                 side = path + suffix
                 if side in disk and disk[side].kind != "-":
                     held = [m.owner for m in plan.rows[side] if m.role == "k"]
