@@ -52,7 +52,7 @@ ordinary preview and the judge it shares with the hook.
 | Progress appears only on a terminal on standard error, disappears before the answer and respects NO_COLOR and TERM=dumb | tests | `progress.py` |
 | Without edits this test printed a summary but no file warnings on stdout | tests, on a system of 280 packages | `live.sh` |
 | Usual edits of listed files (sshd_config, sudoers, pacman.conf, locale.gen, fstab) give status 0 | tests | `real.py` |
-| A pending default from the installed version is never `lost` | tests over five upgrades | `upgrade.py: test_pacnew_that_nobody_touched_is_quiet` |
+| A pending default from the installed version is never `lost` | tests over four upgrades | `upgrade.py: test_pacnew_that_nobody_touched_is_quiet` |
 
 **Not be told that all is well when it isn't known**
 
