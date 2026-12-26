@@ -1,22 +1,127 @@
-# Why there is no hook
+# Stop an upgrade before it takes an edit
 
-A hook of pacman could stop an upgrade by itself. None is shipped, and `rarch` can't simply be written into one:
+The optional hook checks the packages that pacman has already downloaded.
+It runs before pacman removes or installs package files. The lists, cache
+and log may already have changed. Nothing here makes a backup.
 
-- Hooks run as root. rarch refuses that, so that it can't change anything.
-- They run while pacman holds its lock. rarch refuses that too, since the list of installed packages could be changing.
-- A hook gets the names of the packages or files, without versions, order or removals. rarch would ask for the plan again, and a server can have a newer one by then. The answer would be about another upgrade.
+## Switch it on or off
 
-What a hook would have to do ([alpm-hooks(5)](https://man.archlinux.org/man/alpm-hooks.5) has the words in code style):
-
-1. Run at `When = PreTransaction` with `AbortOnFail` and `NeedsTargets`. All packages are in the cache by then, and no file is written.
-2. Take the packages from the cache by the names that it gets, and find removed ones by comparing with the installed list.
-3. Drop its rights before it reads anything else.
-4. Stop at `lost` and at an incomplete answer, and let everything else pass. A hook that stops each week is switched off.
-
-Until then, put this into the configuration of your shell:
+For pacman 7.1 on Arch Linux, with the usual root, hook directory and
+`/proc`. You need Python, libarchive (`bsdtar`) and diffutils (`cmp`).
+Use a verified release in a directory you trust. Do this between
+transactions. From the unpacked directory, enable with one command.
 
 ```sh
-upgrade() { rarch && sudo pacman -Syu; }
+sudo ./install-hook enable
 ```
 
-Between the two commands a server can get a newer package, or you can edit a file. For a copy of `/etc` before each upgrade, whatever happens, use [etckeeper](https://etckeeper.branchable.com), which has a hook.
+Use `sudo pacman -Syu` as usual. Pacman announces `00-rarch.hook`.
+If the answer is complete and no edit goes away or out of use, rarch
+prints nothing. Otherwise it lists the files at risk or says why the
+answer is incomplete. For example, a local change to a service can give
+
+```text
+lost    /usr/lib/systemd/system/nginx.service  nginx 1.30.9-1 replaces it
+rarch: Type yes to proceed with this transaction anyway [no]
+```
+
+**Press Enter to stop.** Save the files you need, then try the upgrade
+again. Type **yes** only to accept the risk for the transaction on the
+screen. Pacman's earlier confirmation does not answer this question.
+There is no permission file or second run. A background job, a run
+without a controlling terminal or `--noconfirm` cannot give this consent.
+
+To switch it off, from the same directory run
+
+```sh
+sudo ./install-hook disable
+```
+
+This removes `/etc/pacman.d/hooks/00-rarch.hook`. The private copy of
+rarch in `/usr/local/lib/rarch` stays inactive. Run enable from a new
+release to update it. If the checker is missing, crashes or gives no
+valid reply, the transaction fails. There is no reliable report to
+approve. Restore it or disable the hook before retrying.
+
+## When it stops
+
+* `lost` means an edit disappears. `off` means the active edit goes out
+  of use, even if a copy survives, for example in a `.pacsave`. The
+  [file rules](files.md) also look for edited `.pacnew` and `.pacsave`
+  files. A merge alone or the return of a deleted file can pass.
+* An unknown outcome, a conflict, missing evidence or an install or
+  removal script makes the answer incomplete. A private file can be
+  different even if its size and date match.
+* The hook covers **all** package transactions that run it. Unsupported
+  commands need review too. This matters for AUR helpers and unattended
+  upgrades. Use the ordinary preview if that would stop other work.
+
+## Which upgrade?
+
+[alpm-hooks(5)](https://man.archlinux.org/man/alpm-hooks.5) calls
+reinstalls and downgrades upgrades too. With a package trigger,
+`NeedsTargets` supplies names, including removals. It does not identify
+the version, action for each name or installation order. Choosing the
+newest file in the cache could check the wrong upgrade.
+
+The hook checks the calling executable and arguments in `/proc`.
+While pacman holds `db.lck`, a second, unprivileged pacman prints the
+selection from the same local lists, **without refreshing them**.
+For example, for `-Syu` it uses `-Su --print-format`. The hook checks the
+names against standard input and keeps the printed order. It compares
+each selected version with its own installed version using `vercmp`.
+A changed lock or installed package list invalidates the answer.
+The separate preview still refuses the lock.
+
+| Case | Result |
+|---|---|
+| Two cached versions | Use the selected filename, verify the whole archive against the sync SHA-256, then check its name, version and architecture. Missing or contradictory evidence stops the upgrade. |
+| Another cache | Read the configured `CacheDir` entries in order. An unreadable cache, a mismatch or a command-line override such as `--cachedir` means incomplete. |
+| A local package | `-U` is incomplete even with a same-name archive in the cache. A package installed earlier with `-U` has a local record like any other when a repository later upgrades it. |
+| Downgrade | `-Syuu` keeps both u's. An equal or older incoming version on plain `-Syu` means incomplete. |
+| Removal or replacement | Check plain `-R name ...` against installed targets. A target absent from the printed sync plan must be installed and named by an incoming package's `Replaces`. Other unexplained removals are incomplete. |
+| `IgnorePkg` | Use pacman's configured selection. A skipped package has no target. A difference in the names stops the check. |
+| `NoUpgrade` and `NoExtract` | Apply the configured patterns in order, including negation. Skipping extraction can still delete the old file. Bracket expressions and a question mark against a non-ASCII path give an incomplete answer because locale can affect the match. |
+
+Recognized forms are `-Su`, `-Syu`, `-Syyu`, each also with two u's,
+and plain `-S` or `-R` with package names. Only `--noconfirm` is accepted
+in addition. Other forms, other front ends, other pacman versions and
+other roots cannot get a quiet pass.
+
+## Who can read the files?
+
+The root entry point starts isolated Python with a clean environment,
+no supplementary groups, uid and gid 65534, no new privileges and no
+controlling terminal. This worker and its children read the configuration,
+package lists, archives and readable files. They need read access to the
+same configuration and lists as pacman. They work in a temporary
+directory. They need no download or new database lock.
+
+For an unreadable installed regular file with a recorded SHA-256, the
+worker can give an answer conditional on the original contents. **After
+the worker exits**, the root entry point checks that condition, including
+pacman's backup digest if present. It only checks root-owned regular
+files below `/etc` or `/usr`, with no links or group or other write access
+along the path. No private bytes or computed digests go to the worker.
+A difference, a hidden directory, an unreadable side file or a missing
+comparison gives an incomplete answer. Backup paths that are now links
+also need review.
+
+## Limits and cost
+
+The check trusts pacman's printed order, local records, the package's
+own file list and the agreement of the caller and the local resolver
+for the supported commands. A hook has no handle on pacman's in-memory
+transaction. Keep configuration, lists, caches and files stable during
+the check and until the write. Another hook or a concurrent edit can
+invalidate the result. Modes, owners, the effects of other hooks and
+failed writes are outside the file rules. A missing or masked hook
+cannot protect an upgrade.
+
+In a [replay](../tests/hook_series.py) of **15 upgrades** of 36 Arch core
+packages, with no local edits, 13 passed quietly. Two stopped for install
+scripts (`sudo` and `syslinux`). These were small transactions of 2 to 11
+packages. A larger system can take longer or stop more often. The hook
+reads the selected archives and file contents even when dates match.
+For a history of `/etc`, [etckeeper](https://etckeeper.branchable.com)
+can save a copy before an upgrade.

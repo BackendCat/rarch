@@ -142,3 +142,14 @@ rows index obs (x ∷ xs) = (x.0, x.1, decide index x.0 obs x.1) ∷ rows index 
 
 abbrev pub Reviewed : List Entry → Observations → List (Path × List Mark × Answer) → Type 0
 Reviewed es obs output = (index : Index) × Complete es index × (output ≡ rows index obs index)
+
+-- A complete answer permits the write only if no bytes are lost and
+-- every edited active file keeps its name.
+abbrev pub permits : Answer → Bool
+permits Untouched = true
+permits OwnershipOnly = true
+permits (Decided a b c) =
+  let d = c.before.active in
+  not (c.active_lost || c.pending_lost || c.saved_lost) &&
+    (eqb d 0 || eqb d a.digest || eqb d b.digest || eqb d c.after.active)
+permits _ = false

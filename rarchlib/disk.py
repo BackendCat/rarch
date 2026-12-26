@@ -25,6 +25,7 @@ class Disk:
         self.old_md5 = set()
         self.leaving = None
         self.closed = set()    # Folders that only root can enter
+        self.denied = set()
         self.unreadable = 0    # Includes files whose size and date still match
         self.guessed = set()   # Files that only root can read, changed since they were installed
         self.links = {}        # Links in place of a package's folder, which pacman takes away
@@ -93,6 +94,7 @@ class Disk:
             sha256, md5 = self.digests(path, record is not None or bool(self.old_md5))
         except PermissionError:
             self.unreadable += 1
+            self.denied.add(path)
             if untouched:
                 return shipped
             self.guessed.add(path)

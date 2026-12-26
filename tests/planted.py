@@ -16,6 +16,7 @@ BUILD = os.environ.get("RATTLE_BUILD", "bazel build --noshow_progress").split()
 
 # Which promise it breaks, the file, the text, what it becomes, and what has to be in the refusal.
 PROOFS = [
+    ("losing a pending edit stops the hook", "review", "!change.pending_lost && ", "", "permits"),
     ("a .pacnew that pacman deletes is named", "files", "active: b.digest, pending: 0, ..d", "active: b.digest, ..d", "backup"),
     ("a file that comes and goes in one upgrade", "files", "b.step < a.step", "b.step <= a.step", "late"),
     ("bytes that a package ships are no loss", "files", "x == 0 || x == a.digest || x == b.digest", "x == 0 || x == a.digest", "lost"),
@@ -28,6 +29,11 @@ PROOFS = [
 
 # The same for the parts in Python, and the test that has to notice.
 TESTS = [
+    ("the hook checks archive contents", "rarchlib/guard.py", 'hashlib.file_digest(stream, "sha256").hexdigest() != digest',
+     "False", "hook.Plan.test_cache_identity"),
+    ("an extra target needs evidence of removal", "rarchlib/guard.py", "old.keys() & replaces", "old.keys()",
+     "hook.Plan.test_mismatch"),
+    ("stop reaches the hook", "rarchlib/plan.py", "change.stops.add(path)", "pass", "batches.Table.test_all_combinations"),
     ("strict reads matching files", "rarchlib/command.py", "read_all=args.strict", "read_all=False",
      "upgrade.Edits.test_same_size_and_date"),
     ("root keeps the host configuration", "rarchlib/pacman.py", 'config or Path("/etc/pacman.conf")',

@@ -1,0 +1,296 @@
+"""Destructive. Run as root against a throwaway Arch chroot, never the host.
+See CONTRIBUTING.md. The optional proc mirror is only for a container
+which cannot mount proc. It supplies the two entries for our child.
+"""
+from argparse import ArgumentParser
+from io import BytesIO
+from pathlib import Path
+import hashlib
+import os
+import pty
+import select
+import subprocess
+import sys
+import tarfile
+import time
+
+from fixtures import make_package, TIME
+
+parser = ArgumentParser(description=__doc__)
+parser.add_argument("root", type=Path)
+parser.add_argument("--mirror-proc", action="store_true")
+parser.add_argument("--series", type=Path)
+parser.add_argument("--baseline", action="store_true")
+args = parser.parse_args()
+ROOT = args.root.resolve()
+MIRROR = args.mirror_proc
+LAB = ROOT / "lab"
+HOOK = ROOT / "etc/pacman.d/hooks/00-rarch.hook"
+BIN = ROOT / "usr/local/lib/rarch"
+PROMPT = b"Type yes"
+if ROOT.samefile("/") or not (ROOT / ".rarch-disposable").is_file() or not (ROOT / "src/install-hook").is_file():
+    sys.exit("need an expendable test root with /src/install-hook and /.rarch-disposable")
+LAB.mkdir()
+(ROOT / "cache").mkdir()
+
+
+def switch(action, *, refuse=False):
+    chroot = "/usr/bin/chroot" if Path("/usr/bin/chroot").exists() else "/usr/sbin/chroot"
+    result = subprocess.run([chroot, ROOT, "/src/install-hook", action], capture_output=True, timeout=10)
+    if refuse:
+        assert result.returncode and not HOOK.exists(), result
+        return
+    result.check_returncode()
+    assert HOOK.exists() == (action == "enable")
+
+
+def enter(command):
+    if MIRROR:
+        parent = ROOT / "proc" / str(os.getpid())
+        parent.mkdir()
+        (parent / "exe").symlink_to(command[0])
+        (parent / "cmdline").write_bytes(os.fsencode("\0".join(command) + "\0"))
+    os.chroot(ROOT)
+    os.chdir("/")
+
+
+def interactive(command, answer):
+    pid, master = pty.fork()
+    if not pid:
+        try:
+            enter(command)
+            os.execve(command[0], command, ENV)
+        finally:
+            os._exit(127)
+    output = b""
+    try:
+        for question, response in ((b"Proceed with installation?", b"y"), (PROMPT, answer), (None, None)):
+            while not question or question not in output:
+                if not select.select([master], [], [], 15)[0]:
+                    raise TimeoutError(output)
+                try:
+                    part = os.read(master, 4096)
+                except OSError:
+                    part = b""
+                if not part:
+                    assert not question, output
+                    break
+                output += part
+            if question:
+                if question == PROMPT:
+                    parent = Path("/proc") / str(pid)
+                    assert (parent / "exe").samefile(ROOT / "usr/bin/pacman")
+                    assert (parent / "cmdline").read_bytes() == os.fsencode("\0".join(command) + "\0")
+                os.write(master, response + b"\n")
+    finally:
+        os.close(master)
+        _, status = os.waitpid(pid, 0)
+    assert output.index(b"lost") < output.index(PROMPT), output
+    return os.waitstatus_to_exitcode(status), output.decode()
+
+
+ENV = {"LC_ALL": "C.UTF-8", "PATH": "/usr/bin"}
+
+
+def run(*args):
+    cmd = ["/usr/bin/pacman", *args]
+    return subprocess.run(cmd, preexec_fn=lambda: enter(cmd), capture_output=True, timeout=90, text=True, env=ENV)
+
+
+if args.series:
+    from hook_series import replay
+    replay(ROOT, args.series, switch, run, args.baseline)
+    sys.exit(0)
+
+
+def pacman(*args, stop=None, answer=None):
+    cmd = ["/usr/bin/pacman", *args]
+    if answer is None:
+        reply = run(*args, "--noconfirm")
+        code, output = reply.returncode, reply.stdout + reply.stderr
+        assert PROMPT.decode() not in output, output
+    else:
+        code, output = interactive(cmd, answer)
+    if stop:
+        assert code and "00-rarch.hook" in output and stop in output, output
+    else:
+        assert code == 0, output
+        if HOOK.exists() and answer is None:
+            assert "00-rarch.hook" in output and "rarch:" not in output, output
+    return output
+
+
+def package(name, version, value="old", backup=False, replaces=None, script=False):
+    path = "etc/\u00e4.conf" if name == "locale" else "etc/" + name
+    extra = f"backup = {path}\n" if backup else ""
+    if replaces:
+        extra += f"replaces = {replaces}\nconflict = {replaces}\n"
+    files = {}
+    if name == "link":
+        files["etc/a"] = "other" if version == "1-1" else "old"
+    files[path] = value
+    if script:
+        files[".INSTALL"] = "post_upgrade() { :; }\n"
+    archive = make_package(LAB, name, version, files, extra)
+    fields = dict(NAME=name, VERSION=version, ARCH="any", FILENAME=archive.name,
+                  ISIZE=1, CSIZE=archive.stat().st_size, SHA256SUM=hashlib.sha256(archive.read_bytes()).hexdigest())
+    if replaces:
+        fields.update(REPLACES=replaces, CONFLICTS=replaces)
+    return archive, fields
+
+
+def publish(*packages, policy=""):
+    conf = f"""[options]
+Architecture = auto
+SigLevel = Never
+DisableSandbox
+CacheDir = /cache
+{policy}
+[lab]
+Server = file:///lab
+"""
+    (ROOT / "etc/pacman.conf").write_text(conf)
+    with tarfile.open(LAB / "lab.db", "w:gz") as db:
+        for _, fields in packages:
+            entry = tarfile.TarInfo(f"{fields['NAME']}-{fields['VERSION']}/desc")
+            data = "".join(f"%{key}%\n{val}\n\n" for key, val in fields.items()).encode()
+            entry.size = len(data)
+            db.addfile(entry, BytesIO(data))
+    global stamp
+    stamp += 10
+    os.utime(LAB / "lab.db", (stamp, stamp))
+
+
+def edit(name):
+    path = ROOT / "etc" / name
+    path.write_text("own")
+    os.utime(path, (TIME, TIME))
+    return path
+
+
+stamp = int(time.time())
+switch("disable")
+publish(policy="HookDir = /custom")
+switch("enable", refuse=True)
+publish()
+names = "unit merge pending retired held skip ignored normal private shut oldname down link script clean off locale".split()
+old = [package(n, "3-1" if n == "down" else "1-1", backup=n in ("pending", "merge", "link", "off")) for n in names]
+pacman("-U", *("/lab/" + a.name for a, _ in old))
+switch("enable")
+unit = edit("unit")
+new = package("unit", "2-1", "new")
+publish(new)
+# A newer, unselected archive would make this edit look like a default.
+decoy, _ = package("unit", "8-1", "own")
+os.link(decoy, ROOT / "cache" / decoy.name)
+for missing in (BIN / "rarch", BIN / "rarchlib/judge", BIN / "pretransaction.py", ROOT / "usr/bin/python3"):
+    moved = missing.with_suffix(".absent")
+    missing.rename(moved)
+    try:
+        pacman("-Syu", stop="failed to run transaction hooks")
+        assert unit.read_text() == "own"
+    finally:
+        moved.rename(missing)
+# An empty reply, even with exit 0, must never pass.
+worker = BIN / "rarch"
+original = worker.read_bytes()
+try:
+    worker.write_text("""import ctypes, json, os, sys
+assert ctypes.CDLL(None).prctl(39, 0, 0, 0, 0) == 1  # PR_GET_NO_NEW_PRIVS
+assert os.getresuid() == os.getresgid() == (65534,) * 3 and not os.getgroups()
+assert os.getsid(0) == os.getpid() and sys.flags.isolated
+assert not os.access('/var/lib/pacman', os.W_OK)
+print(json.dumps(['rarch', [], ['checked privileges']]))
+sys.exit(2)
+""")
+    pacman("-Syu", stop="checked privileges")
+    worker.write_bytes(b"")
+    pacman("-Syu", stop="checker failed")
+finally:
+    worker.write_bytes(original)
+pacman("-U", "/lab/" + new[0].name, stop="incomplete")
+pacman("-Syu", "--cachedir", "/cache", stop="incomplete")
+pacman("-Syu", stop="lost    /etc/unit")
+pacman("-S", "unit", stop="lost    /etc/unit")
+assert unit.read_text() == "own"
+pacman("-Syu", answer=b"no", stop="lost")
+assert unit.read_text() == "own"
+pacman("-Syu", answer=b"yes")
+assert unit.read_text() == "new"
+print("Missing components, -U, alternate arguments, two versions, dated edit and terminal consent checked.")
+edit("pending.pacnew")
+publish(package("pending", "2-1", "new", backup=True))
+pacman("-Syu", stop="lost    /etc/pending.pacnew")
+assert (ROOT / "etc/pending.pacnew").read_text() == "own"
+active = edit("merge")
+publish(package("merge", "2-1", "new", backup=True))
+pacman("-Syu")
+assert active.read_text() == "own" and (ROOT / "etc/merge.pacnew").read_text() == "new"
+edit("off")
+publish(package("off", "2-1", "new"))
+pacman("-Syu", stop="off     /etc/off")
+held, skipped = edit("held"), edit("skip")
+publish(package("held", "2-1", "new"), policy="NoUpgrade = etc/held")
+pacman("-Syu")
+assert held.read_text() == "own" and (ROOT / "etc/held.pacnew").read_text() == "new"
+publish(package("skip", "2-1", "new"), policy="NoExtract = etc/skip")
+pacman("-Syu", stop="lost    /etc/skip")
+assert skipped.read_text() == "own"
+ignored = edit("ignored")
+publish(package("ignored", "2-1", "new"), package("normal", "2-1", "new"), policy="IgnorePkg = ignored")
+pacman("-Syu")
+assert ignored.read_text() == "own" and (ROOT / "etc/normal").read_text() == "new"
+print("One approval did not carry over. Backup, pending, off, NoUpgrade, NoExtract and IgnorePkg checked.")
+publish(package("clean", "2-1", "new"), policy="NoUpgrade = etc/[a-z]*")
+pacman("-Syu", stop="locale-dependent")
+publish(package("clean", "2-1", "new"))
+pacman("-Syu")
+assert (ROOT / "etc/clean").read_text() == "new"
+locale_file = edit("\u00e4.conf")
+publish(package("locale", "2-1", "new"), policy="NoUpgrade = etc/?.conf")
+ENV["LC_ALL"] = "C"
+pacman("-R", "locale", stop="locale-dependent")
+ENV["LC_ALL"] = "C.UTF-8"
+assert locale_file.read_text() == "own"
+private = edit("private")
+private.chmod(0o600)
+publish(package("private", "2-1", "new"))
+pacman("-Syu", stop="contents of /etc/private")
+assert private.read_text() == "own"
+private.write_text("old")
+pacman("-Syu")
+assert private.read_text() == "new"
+secret = edit("shut.pacnew")
+secret.chmod(0o600)
+publish(package("shut", "2-1", "new", backup=True))
+pacman("-Syu", stop="cannot read /etc/shut.pacnew")
+assert secret.read_text() == "own"
+link = ROOT / "etc/link"
+link.unlink()
+closed = ROOT / "etc/closed"
+closed.mkdir(mode=0o700)
+(closed / "target").write_text("old")
+link.symlink_to("closed/target")
+publish(package("link", "2-1", "new", backup=True))
+pacman("-Syu", stop="incomplete")
+assert link.is_symlink()
+# The target would become the old backup default before extraction of the link.
+link.unlink()
+link.symlink_to("a")
+pacman("-Syu", stop="incomplete")
+assert link.is_symlink() and (ROOT / "etc/a").read_text() == "other"
+publish(package("script", "2-1", "new", script=True))
+pacman("-Syu", stop="install script")
+print("Unreadable contents, link into a private directory and install script checked.")
+edit("retired")
+pacman("-R", "retired", stop="lost    /etc/retired")
+edit("oldname")
+publish(package("replacement", "1-1", replaces="oldname"))
+pacman("-Syu", stop="lost    /etc/oldname")
+edit("down")
+publish(package("down", "2-1", "new"))
+pacman("-Syuu", stop="lost    /etc/down")
+switch("disable")
+pacman("-Syuu")
+assert (ROOT / "etc/down").read_text() == "new"
+print("Removal, replacement, downgrade and disable checked.")

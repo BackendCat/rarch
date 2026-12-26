@@ -22,7 +22,9 @@ upstream=.cache/upstream
 out=.scratch/release
 rm -rf "${out:?}/${name:?}"
 mkdir -p "$out/$name/rarchlib"
-install -m 755 rarch "$out/$name/"
+install -m 755 rarch install-hook "$out/$name/"
+mkdir "$out/$name/hook"
+install -m 644 hook/*.hook hook/*.py "$out/$name/hook/"
 install -m 644 rarchlib/*.py "$out/$name/rarchlib/"
 install -m 755 "$judge" "$out/$name/rarchlib/judge"
 install -m 644 LICENSE README.md CHANGELOG.md "$out/$name/"

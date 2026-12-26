@@ -223,3 +223,19 @@ fn roles(marks: &[Mark]) -> Vec<Claim>
     }
     out
 }
+
+/// An edit that survives only at a side name is out of use.
+pub fn permits(answer: Answer) -> bool
+    ensures { result ≡ specs.permits answer }
+{
+    match answer {
+        Answer::Untouched | Answer::OwnershipOnly => true,
+        Answer::Decided(old, new, change) => {
+            let active = change.before.active;
+            let edited = active != 0 && active != old.digest && active != new.digest;
+            !change.active_lost && !change.pending_lost && !change.saved_lost
+                && (!edited || active == change.after.active)
+        }
+        _ => false,
+    }
+}

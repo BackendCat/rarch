@@ -12,7 +12,7 @@ use std::io::{BufWriter, Write};
 use files::Item;
 use owners::Disk;
 use paths::{Claim, Entry, Role};
-use rarch_review::{Answer, Observations, Seen, review};
+use rarch_review::{Answer, Observations, Seen, permits, review};
 
 fn main() {
     let mut entries = Vec::new();
@@ -35,7 +35,8 @@ fn main() {
     let mut out = BufWriter::new(std::io::stdout().lock());
     for (path, _, answer) in review(&entries, &seen) {
         if !matches!(answer, Answer::Untouched) {
-            writeln!(out, "{}\t{}", describe(answer), str::from_utf8(&path).unwrap()).unwrap();
+            let decision = if permits(answer) { "go" } else { "stop" };
+            writeln!(out, "{decision} {}\t{}", describe(answer), str::from_utf8(&path).unwrap()).unwrap();
         }
     }
     writeln!(out, ".").unwrap();

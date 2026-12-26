@@ -59,6 +59,7 @@ class Change:
         self.retired = removed | (self.old.keys() & self.new.keys())
         self.holds, self.skips = holds, skips
         self.held_folders = set()
+        self.stops = set()
         self.owner = {name: i for i, name in enumerate([*self.old, *(self.new.keys() - self.old.keys())], 1)}
 
     def touching(self):
@@ -155,6 +156,11 @@ def judge(change: Change, disk: dict[str, Observation], word) -> dict[str, str |
     answers = {}
     for row in rows:
         answer, _, path = row.partition("\t")
+        decision, _, answer = answer.partition(" ")
+        if decision not in ("go", "stop") or not answer or not path:
+            raise ValueError("missing decision from the judge")
+        if decision == "stop" and path in change.paths:
+            change.stops.add(path)
         if path in answers:
             raise ValueError(f"two answers for {path!r}")
         answers[path] = Outcome(*map(int, answer.split()[1:])) if answer.startswith("Files ") else answer

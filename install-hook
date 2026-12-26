@@ -1,0 +1,30 @@
+#!/bin/sh
+set -eu
+export PATH=/usr/bin
+umask 022
+cd "$(dirname "$0")"
+dir=/usr/local/lib/rarch
+hooks=/etc/pacman.d/hooks
+name=00-rarch.hook
+if [ -L "$hooks/$name" ] || { [ -e "$hooks/$name" ] && ! cmp -s "hook/$name" "$hooks/$name"; }; then
+    echo "Another hook uses $hooks/$name. Check it first." >&2
+    exit 1
+fi
+case "${1-}" in
+    enable)
+        command -v cmp >/dev/null || { echo "Install diffutils first." >&2; exit 1; }
+        if [ "$(pacman-conf HookDir | tail -n 1)" != "$hooks/" ]; then
+            echo "Use the default pacman hook directory to enable rarch." >&2
+            exit 1
+        fi
+        mkdir -p "$dir/rarchlib" "$hooks"
+        install -m644 hook/pretransaction.py rarch "$dir/"
+        install -m644 rarchlib/*.py "$dir/rarchlib/"
+        install -m755 rarchlib/judge "$dir/rarchlib/"
+        install -m644 "hook/$name" "$hooks/"
+        ;;
+    disable)
+        rm -f "$hooks/$name"
+        ;;
+    *) echo "Usage: $0 enable|disable" >&2; exit 2 ;;
+esac

@@ -77,6 +77,12 @@ class Table(TestCase):
                     for path, reply in replies.items():
                         self.assertNotIn(path, seen)
                         seen.add(path)
+                        if isinstance(reply, Outcome):
+                            kinds = {kind for kind, _, _ in answer.judged(path, reply, part)}
+                            stop = bool(kinds & {"lost", "off", "unknown"})
+                        else:
+                            stop = reply != "OwnershipOnly"
+                        self.assertEqual(path in part.stops, stop, (mode, path, reply))
                         self.assertEqual(comparable(reply), comparable(whole[path]), (mode, path))
                 self.assertEqual(seen, whole.keys())
             count += len(cases)

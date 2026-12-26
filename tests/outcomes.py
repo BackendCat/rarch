@@ -162,7 +162,7 @@ def predictions(cases):
     if len(answers) != 3 * len(cases) + 1 + sum(row.old_backup for row in cases.values()):
         raise AssertionError(f"incomplete path coverage, got {len(answers)} rows")
     for path, row in cases.items():
-        verdict, *values = answers[path].split()
+        decision, verdict, *values = answers[path].split()
         if verdict != "Files":
             raise AssertionError((row, verdict))
         active, pending, saved, rotated = (alphabet[int(i)] for i in values[7:11])
@@ -171,6 +171,9 @@ def predictions(cases):
             raise AssertionError((row, expected, answers[path]))
         retained = {*expected, "", row.old, row.new}
         lost = [int(x not in retained) for x in (row.disk, row.pending, row.saved)]
+        off = row.disk not in ("", row.old, row.new, expected[0])
+        if decision != ("stop" if any(lost) or off else "go"):
+            raise AssertionError((row, expected, decision))
         if lost != list(map(int, values[11:])):
             raise AssertionError((row, expected, lost, answers[path]))
 

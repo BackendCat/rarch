@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0 - Unreleased
+
+- An optional [pacman hook](docs/hook.md) checks the cached packages in
+  the current transaction. It stops for lost or displaced edits and
+  incomplete answers. Type `yes` to accept a reported risk once.
+- The hook uses the judge's per-file decision. The judge and its reader
+  must be updated together. The standalone preview keeps its exit codes.
+
 ## 0.3.1 - 2026-12-26
 
 - `--strict` could miss an edit outside `/etc` and return 0 when pacman

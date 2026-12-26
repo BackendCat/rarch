@@ -1,12 +1,28 @@
 # What rarch promises
 
-The rows are about version 0.3.1. *Proof*: AnTT, the prover of Rattle, checked the theorem or contract for every input, in a
+The rows are about version 0.4.0. *Proof*: AnTT, the prover of Rattle, checked the theorem or contract for every input, in a
 build with proofs. *Tests* are named `file: function` or by their table in `tests/`, and include comparisons with pacman itself.
 *Nothing*: it is meant, and no check holds it.
 
 **The proofs are about the judge**, the program that gets the plan and the contents as numbers and decides. **The rule that
 it follows is a [table](files.md), and that pacman does the same is tested, not proved.** Reading lists and files, and the text of the answer, are
 Python: tested, not proved.
+
+## The optional hook
+
+| Promise | Held by | Where |
+|---|---|---|
+| For every supplied answer the judge permits an untouched path, ownership alone or a decision with no lost contents and no edited active file displaced. It stops on every other answer. | proof for that predicate | `permits` in `review/src` and `review/specs` |
+| The decision reaches the reader, including a loss at a side name or an edit moved to a saved copy | tests over 8,076 cases | `outcomes.py`, `batches.py` |
+| The hook checks names, versions and archive identity, stops for incomplete evidence and asks for consent only in this invocation | tests | `hook.py`, `hook-live.py` |
+| A missing worker, judge or entry point prevents a write while the hook remains enabled | tests | `hook-live.py` |
+
+The proof begins with a judge answer. The caller supplies observations and
+claims, combines batches, handles directory links, checks protected files
+and can stop on missing evidence. The lock, process credentials, target
+reconstruction, terminal and pacman's response are outside the proof.
+See [the hook's assumptions](hook.md). The remaining rows describe the
+ordinary preview and the judge it shares with the hook.
 
 ## Promises
 

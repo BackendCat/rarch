@@ -32,6 +32,39 @@ python3 tests/planted.py  # plants faults that the proofs or the tests have to f
 - `real.py` does so with 32 real packages and twenty usual sets of edits.
 - `live.sh` installs a whole system with scripts and hooks. Its answer is the example of the README.
 
+## Testing the hook
+
+`tests/hook.py` runs without privileges. For an actual transaction use
+**only a new disposable Arch chroot inside an isolated test container**.
+The test overwrites the configuration and installs and removes packages.
+Use a bare runtime with pacman 7.1, Python, bash, libarchive, coreutils and
+diffutils. Start with an empty local package database, a writable `/tmp`,
+`/dev/null`, `/dev/tty` and proc. Copy the checkout with the built judge
+into `/src` there. Place an empty `/.rarch-disposable` marker inside it.
+Run as root in the outer test container. Use an absolute path for ROOT.
+
+```sh
+python3 -B tests/hook-live.py ROOT
+```
+
+If the container cannot mount proc, `--mirror-proc` supplies the exe link
+and command line of the child pacman in the chroot. The terminal test
+also checks those values against the running process from outside.
+
+To repeat the small upgrade series, use a fresh marked root each time.
+Stage the x86-64 core snapshots from the Arch Linux Archive for the dates
+in `tests/hook_series.py`. Put each list in `FOLDER/YYYYMMDD/core.db` and
+the corresponding archives for NAMES in `FOLDER/pool/` on the same file
+system as the root. Use trusted test inputs. The test checks archive
+hashes, skips signatures and supplies dependencies outside the sample
+with an empty package. After a stop it advances without the hook or
+install scripts. The baseline skips both throughout.
+
+```sh
+python3 -B tests/hook-live.py ROOT --series FOLDER
+python3 -B tests/hook-live.py OTHER_ROOT --series FOLDER --baseline
+```
+
 ## Measuring a change
 
 Use separate empty directories. Reuse each for later runs on the same files.

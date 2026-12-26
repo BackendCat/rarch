@@ -7,6 +7,11 @@ It runs as an ordinary user and leaves the installed files and pacman's lists al
 
 For scripts, [`rarch --strict`](#stopping-an-upgrade) also returns 2 when a warning needs review.
 
+An optional [pacman hook](docs/hook.md) can stop the current upgrade before
+files are replaced. It needs review for install scripts, local `-U` packages
+and other incomplete answers. The manual preview remains the first choice
+for general use. The hook has been tried on small upgrades only.
+
 [![proved build](https://github.com/BackendCat/rarch/actions/workflows/proved.yml/badge.svg)](https://github.com/BackendCat/rarch/actions/workflows/proved.yml)
 [![platform: x86-64 Arch Linux](https://img.shields.io/badge/platform-x86--64%20Arch%20Linux-e9a93c)](#limits)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -36,14 +41,24 @@ When a package lists a file as a backup, pacman can keep your edit and put the n
 On x86-64 Arch Linux you need `python`, `fakeroot`, `curl` and `tar`. If you don't use [gh](https://cli.github.com), omit the two lines starting with `gh` and `--signer-workflow`. They ask GitHub whether [this workflow](.github/workflows/release.yml) built the archive.
 
 ```sh
-curl -fLO https://github.com/BackendCat/rarch/releases/download/v0.3.1/rarch-0.3.1-linux-x86_64.tar.gz &&
-gh attestation verify rarch-0.3.1-linux-x86_64.tar.gz --repo BackendCat/rarch \
-  --signer-workflow BackendCat/rarch/.github/workflows/release.yml --source-ref refs/tags/v0.3.1 &&
-tar -xf rarch-0.3.1-linux-x86_64.tar.gz &&
-rarch-0.3.1-linux-x86_64/rarch
+curl -fLO https://github.com/BackendCat/rarch/releases/download/v0.4.0/rarch-0.4.0-linux-x86_64.tar.gz &&
+gh attestation verify rarch-0.4.0-linux-x86_64.tar.gz --repo BackendCat/rarch \
+  --signer-workflow BackendCat/rarch/.github/workflows/release.yml --source-ref refs/tags/v0.4.0 &&
+tar -xf rarch-0.4.0-linux-x86_64.tar.gz &&
+rarch-0.4.0-linux-x86_64/rarch
 ```
 
-To run it again, `cd rarch-0.3.1-linux-x86_64` and use `./rarch`. There is no AUR package yet.
+To run it again, `cd rarch-0.4.0-linux-x86_64` and use `./rarch`. There is no AUR package yet.
+
+### Optional hook for pacman 7.1
+
+From the verified release directory run `sudo ./install-hook enable`.
+Then use `sudo pacman -Syu` as usual. If rarch finds an edit at risk or
+cannot give a complete answer, press Enter to stop. Type `yes` at its
+prompt to accept the risk **for that transaction only**. Without a valid
+reply from the checker, pacman stops. Run `sudo ./install-hook disable`
+to switch it off. Read [which transactions it can check](docs/hook.md)
+before enabling it on a machine with unattended upgrades.
 
 ## Reading the answer
 
@@ -163,7 +178,7 @@ A small program decides the outcome for each file. It is written in [Rattle](htt
 
 - [docs/guarantees.md](docs/guarantees.md): each promise, and whether a proof or a test holds it
 - [docs/files.md](docs/files.md): what pacman does to one file, as a table
-- [docs/hook.md](docs/hook.md): why there is no pacman hook, and what one would have to do
+- [docs/hook.md](docs/hook.md): how to stop a running upgrade before pacman replaces files
 - [CHANGELOG.md](CHANGELOG.md)
 
 ## License

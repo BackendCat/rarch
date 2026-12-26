@@ -9,6 +9,7 @@ python3 tests/progress.py
 python3 tests/heads.py
 python3 tests/judge.py
 python3 tests/batches.py
+python3 tests/hook.py
 python3 tests/outcomes.py
 python3 tests/upgrade.py
 if [ $# -gt 0 ]; then

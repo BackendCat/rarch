@@ -3,6 +3,9 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from rarchlib.command import main
+if sys.argv[1:2] == ["--pacman-hook"]:
+    from rarchlib.guard import main
+else:
+    from rarchlib.command import main
 
 raise SystemExit(main())
