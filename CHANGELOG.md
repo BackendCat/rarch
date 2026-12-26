@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 - 2026-12-26
+
+- See why an edit would be replaced without a new `.pacnew`. A short note
+  also distinguishes an existing matching default from a new merge and
+  explains why to check a pending file before losing it.
+- These notes go to standard error. The file decisions, standard output
+  and exit statuses stay the same.
+
 ## 0.1.1 - 2026-12-26
 
 **If you use 0.1.0, update before you follow its `Keep a copy first` command.** After that command an upgrade could still delete an

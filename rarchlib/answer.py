@@ -24,15 +24,28 @@ class Report:
         self.lines = defaultdict(list)
         self.unseen = defaultdict(int)
         self.hidden = 0
+        self.unlisted = 0
+        self.pending = 0
+        self.pending_loss = False
 
     def collect(self, change, answers, disk):
         lines = self.lines
         for path, found in answers.items():
             if isinstance(found, Outcome):
+                if found.pending_lost:
+                    self.pending_loss = True
                 for kind, name, text in judged(path, found, change):
                     behind = next((link for link in disk.links if path.startswith(link + "/")), None)
                     if behind and kind in ("merge", "stays"):
                         kind, text = "off", f"it stays behind the link {shown('/' + behind)}, which goes away"
+                    # Explain actual outcomes. A deletion or NoExtract can lose an edit
+                    # without the new package ever putting its file in place.
+                    if kind == "lost" and name == path and found.new and found.active_after == found.new:
+                        if path not in change.new[change.coming[path]].backup:
+                            self.unlisted += 1
+                    if kind == "stays" and found.new and found.pending == found.pending_after == found.new:
+                        if path in change.new[change.coming[path]].backup:
+                            self.pending += 1
                     if path in disk.guessed and kind != "back":
                         text += " (only root can read it, taken as edited since its size or date changed)"
                     lines[kind].append((name, text))
@@ -73,6 +86,20 @@ def tell(root, change, report, disk, troubles, notes, everything, received, seco
             print(f"{kind:<8}and {len(rows) - limit} more, see --all")
     if lines["lost"]:
         print("Keep a copy first: " + copy_command(base, lines["lost"], disk))
+
+    # Counts only. Do not copy private paths into a separate stderr log.
+    if report.unlisted:
+        edits = "edit" if report.unlisted == 1 else "edits"
+        print(f"No new .pacnew for {report.unlisted} lost {edits} outside the incoming backup list.", file=sys.stderr)
+    if report.pending_loss:
+        print("Check a lost .pacnew before upgrading. It could hold an older default or an unfinished merge.",
+              file=sys.stderr)
+    if report.pending:
+        edits = "edit" if report.pending == 1 else "edits"
+        print(f"Existing .pacnew matches the incoming default for {report.pending} kept {edits}.", file=sys.stderr)
+    if report.pending or lines["merge"]:
+        print("Compare each .pacnew with the active file after upgrading. Merge only the changes you need.",
+              file=sys.stderr)
 
     scripts = sum(p.script for p in change.new.values())
     if scripts:

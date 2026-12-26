@@ -30,11 +30,11 @@ It keeps an edit only in files that their package lists as a backup. Of the 6,95
 ## Install
 
 ```sh
-curl -fLO https://github.com/BackendCat/rarch/releases/download/v0.1.1/rarch-0.1.1-linux-x86_64.tar.gz &&
-gh attestation verify rarch-0.1.1-linux-x86_64.tar.gz --repo BackendCat/rarch \
-  --signer-workflow BackendCat/rarch/.github/workflows/release.yml --source-ref refs/tags/v0.1.1 &&
-tar -xf rarch-0.1.1-linux-x86_64.tar.gz &&
-rarch-0.1.1-linux-x86_64/rarch
+curl -fLO https://github.com/BackendCat/rarch/releases/download/v0.2.0/rarch-0.2.0-linux-x86_64.tar.gz &&
+gh attestation verify rarch-0.2.0-linux-x86_64.tar.gz --repo BackendCat/rarch \
+  --signer-workflow BackendCat/rarch/.github/workflows/release.yml --source-ref refs/tags/v0.2.0 &&
+tar -xf rarch-0.2.0-linux-x86_64.tar.gz &&
+rarch-0.2.0-linux-x86_64/rarch
 ```
 
 The second command is optional, so leave out its two lines if you like: it asks GitHub whether [this workflow](.github/workflows/release.yml) made the archive, and needs [gh](https://cli.github.com). rarch needs `python` and `fakeroot`. There is no AUR package yet.
@@ -54,6 +54,24 @@ The second command is optional, so leave out its two lines if you like: it asks 
 If a folder link and files behind it would both be lost, the command saves the link in the first folder and the files in a
 second one that ends in `-behind-1`. Upgrade only after it ended without an error.
 
+### Why no .pacnew?
+
+A file in `/etc` can be outside the incoming package's backup list. When
+pacman replaces your edit outright, rarch explains that on standard error.
+Keep a copy before upgrading. For a systemd unit, use an override where possible.
+
+A pending `.pacnew` may already match the incoming default. In that case
+rarch can say `stays` for the active edit and still mention the pending
+file. A `lost` side file could be an older default or a merge you started.
+Check it first. Age alone tells nothing about its contents.
+
+After upgrading, compare the new default with your active settings. Bring
+over only the changes you need. [pacdiff](https://man.archlinux.org/man/pacdiff.8.en)
+can help. Its `-o` option lists candidates on the installed system. The
+preview covers only files touched by the selected packages.
+
+### Stopping an upgrade
+
 | Exit status | Meaning |
 |---|---|
 | 0 | Nothing is `lost`, `off` or in the way |
@@ -63,6 +81,11 @@ second one that ends in `-behind-1`. Upgrade only after it ended without an erro
 So `rarch && sudo pacman -Syu` stops when there is something to read.
 
 `rarch FOLDER` asks about the package files in a folder instead, such as those from the AUR. `--root`, `--dbpath`, `--cachedir` and `--config` are those of pacman.
+
+For a local AUR build, give rarch a folder containing just the finished
+archives you intend to install together. It does not run an AUR helper or
+resolve dependencies in folder mode. A normal run follows pacman's
+`IgnorePkg`. A folder asks about every supplied archive.
 
 ## What it reads, fetches and leaves
 

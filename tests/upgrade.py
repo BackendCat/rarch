@@ -36,12 +36,15 @@ class Edits(System):
         self.put("etc/x", "edit")
         self.publish(self.new(extra=B))
         self.upgrade(0, [("merge", "etc/x")], {"x": "edit", "x" + NEW: "new"})
+        self.assertIn("Compare", self.errors)
+        self.assertNotIn("No new .pacnew", self.errors)
 
     def test_same_default(self):
         self.install(extra=B)
         self.put("etc/x", "edit")
         self.publish(self.new(files={"etc/x": "old"}, extra=B))
         self.upgrade(0, [("stays", "etc/x")], {"x": "edit"})
+        self.assertNotIn(".pacnew", self.errors)
 
     def test_edit_that_the_package_took_over(self):
         self.install()
@@ -165,6 +168,37 @@ class Edits(System):
 class Beside(System):
     """The .pacnew and .pacsave files that somebody still wants to read."""
 
+    def test_pending_default_again(self):
+        # The active edit and a year-old .pacnew both survive. No new merge.
+        self.install(extra=B)
+        self.put("etc/x", "edit")
+        pacman(self.base, "-U", self.new(extra=B))
+        os.utime(self.root / "etc/x.pacnew", (1, 1))
+        self.publish(self.new(extra=B, version="3-1"))
+        self.upgrade(0, [("stays", "etc/x")], {"x": "edit", "x.pacnew": "new"})
+        self.assertIn("Existing .pacnew matches", self.errors)
+        self.assertIn("Compare", self.errors)
+        self.assertNotIn("No new .pacnew", self.errors)
+
+    def test_unrelated_pending_file(self):
+        self.install(extra=B)
+        self.put("etc/x", "edit")
+        self.put("etc/x.pacnew", "notes")
+        self.publish(self.new(extra=B), policy="NoExtract = etc/x\n")
+        self.upgrade(0, [("stays", "etc/x")], {"x": "edit", "x.pacnew": "notes"})
+        self.assertNotIn(".pacnew", self.errors)
+
+    def test_unlisted_in_staged_package(self):
+        self.install("widget-git")
+        self.put("etc/x", "edit")
+        package = self.new("widget-git")
+        self.assertEqual([line[:2] for line in self.rarch(1, self.base / "repo")], [("lost", "etc/x")])
+        self.assertIn("No new .pacnew", self.errors)
+        self.assertIn("backup list", self.errors)
+        pacman(self.base, "-U", package)
+        self.assertEqual((self.root / "etc/x").read_text(), "new")
+        self.assertFalse((self.root / "etc/x.pacnew").exists())
+
     def test_unfinished_merge(self):
         for kept, now, left in (("old", "new", {}), ("edit", "edit", {"x" + NEW: "new"})):
             with self.subTest(kept):
@@ -182,6 +216,7 @@ class Beside(System):
         self.put("etc/x.pacnew", "half merged")
         self.publish(self.new(files={"etc/x": "old"}, extra=B))
         self.upgrade(1, [("lost", "etc/x.pacnew"), ("merge", "etc/x")], {"x": "edit", "x" + NEW: "old"})
+        self.assertIn("older default", self.errors)
 
     def test_pacnew_that_nobody_touched_is_quiet(self):
         """Year after year: an edit, a .pacnew that is never read, and the next one."""
@@ -290,6 +325,8 @@ class Policy(System):
         self.put("etc/x", "edit")
         self.publish(self.new(), policy="NoUpgrade = etc/x\n")
         self.upgrade(0, [("merge", "etc/x")], {"x": "edit", "x" + NEW: "new"})
+        self.assertNotIn("No new .pacnew", self.errors)
+        self.assertIn("Compare", self.errors)
 
     def test_no_extract_still_deletes(self):
         self.install(files={"etc/x": "old", "etc/y": "old"})
@@ -297,6 +334,7 @@ class Policy(System):
         (self.root / "etc/y").unlink()
         self.publish(self.new(files={"etc/x": "new", "etc/y": "new"}), policy="NoExtract = etc/* !etc/y\n")
         self.upgrade(1, [("back", "etc/y"), ("lost", "etc/x")], {"y": "new"})
+        self.assertNotIn("No new .pacnew", self.errors)
 
     def test_ignored_package(self):
         self.install()
@@ -304,6 +342,7 @@ class Policy(System):
         self.publish(self.new(), policy="IgnorePkg = one\n")
         self.upgrade(0, [], {"x": "edit"})
         self.assertIn("ignoring package upgrade", self.errors)
+        self.assertNotIn(".pacnew", self.errors)
 
 
 class Plan(System):

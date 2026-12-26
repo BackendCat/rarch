@@ -61,6 +61,16 @@ TESTS = [
      "upgrade.Plan.test_second_copy_on_the_same_day"),
     ("a command given again takes no copy", "rarchlib/answer.py", 'f"mkdir {folder}', 'f"mkdir -p {folder}',
      "upgrade.Plan.test_second_copy_on_the_same_day"),
+    ("staged files get the backup explanation", "rarchlib/answer.py", 'self.unlisted += 1', 'self.unlisted += 0',
+     "upgrade.Beside.test_unlisted_in_staged_package"),
+    ("a deletion is not a replacement", "rarchlib/answer.py", 'and found.active_after == found.new', '',
+     "upgrade.Policy.test_no_extract_still_deletes"),
+    ("recognize a pending default", "rarchlib/answer.py", 'self.pending += 1', 'self.pending += 0',
+     "upgrade.Beside.test_pending_default_again"),
+    ("leave an unrelated side file alone", "rarchlib/answer.py", 'found.pending == found.pending_after == found.new', 'found.pending == found.pending_after',
+     "upgrade.Beside.test_unrelated_pending_file"),
+    ("explain fresh merges too", "rarchlib/answer.py", 'if report.pending or lines["merge"]:', 'if report.pending:',
+     "upgrade.Edits.test_backup"),
 ]
 
 
