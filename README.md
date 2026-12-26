@@ -30,11 +30,11 @@ It keeps an edit only in files that their package lists as a backup. Of the 6,95
 ## Install
 
 ```sh
-curl -fLO https://github.com/BackendCat/rarch/releases/download/v0.2.0/rarch-0.2.0-linux-x86_64.tar.gz &&
-gh attestation verify rarch-0.2.0-linux-x86_64.tar.gz --repo BackendCat/rarch \
-  --signer-workflow BackendCat/rarch/.github/workflows/release.yml --source-ref refs/tags/v0.2.0 &&
-tar -xf rarch-0.2.0-linux-x86_64.tar.gz &&
-rarch-0.2.0-linux-x86_64/rarch
+curl -fLO https://github.com/BackendCat/rarch/releases/download/v0.2.1/rarch-0.2.1-linux-x86_64.tar.gz &&
+gh attestation verify rarch-0.2.1-linux-x86_64.tar.gz --repo BackendCat/rarch \
+  --signer-workflow BackendCat/rarch/.github/workflows/release.yml --source-ref refs/tags/v0.2.1 &&
+tar -xf rarch-0.2.1-linux-x86_64.tar.gz &&
+rarch-0.2.1-linux-x86_64/rarch
 ```
 
 The second command is optional, so leave out its two lines if you like: it asks GitHub whether [this workflow](.github/workflows/release.yml) made the archive, and needs [gh](https://cli.github.com). rarch needs `python` and `fakeroot`. There is no AUR package yet.

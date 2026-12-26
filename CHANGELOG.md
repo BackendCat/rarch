@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.2.0 - 2026-12-26
+## 0.2.1 - 2026-12-26
+
+0.2.0 was never published. Its tag exists, but it has no download.
 
 - See why an edit would be replaced without a new `.pacnew`. A short note
   also distinguishes an existing matching default from a new merge and

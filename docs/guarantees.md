@@ -1,6 +1,6 @@
 # What rarch promises
 
-The rows are about version 0.2.0. *Proof*: AnTT, the prover of Rattle, checked the theorem or contract for every input, in a
+The rows are about version 0.2.1. *Proof*: AnTT, the prover of Rattle, checked the theorem or contract for every input, in a
 build with proofs. *Tests* are named `file: function` or by their table in `tests/`, and include comparisons with pacman itself.
 *Nothing*: it is meant, and no check holds it.
 
