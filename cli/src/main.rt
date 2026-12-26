@@ -12,7 +12,7 @@ use std::io::{BufWriter, Write};
 use files::Item;
 use owners::Disk;
 use paths::{Claim, Entry, Role};
-use review::{Answer, Observations, Seen, review};
+use rarch_review::{Answer, Observations, Seen, review};
 
 fn main() {
     let mut entries = Vec::new();

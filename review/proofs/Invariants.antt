@@ -1,8 +1,8 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.review.crate.given use evaluate-given, roles-given, group-given
-from Rattle.review.specs use rows, roles as claims, group as gather, empty
+from Rattle.rarch_review.crate.given use evaluate-given, roles-given, group-given
+from Rattle.rarch_review.specs use rows, roles as claims, group as gather, empty
 from RattleGenerated.Prelude use ◌++◌, ◌≡◌
 
 abbrev pub group {𝓁} : group-given {𝓁, _}

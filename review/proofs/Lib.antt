@@ -6,18 +6,18 @@ from Rattle.std.specs.Collections.Hashed use AreDistinct
 from RattleGenerated.Prelude use eqb, List, Option, None, Some, [], true, refl, cond, ◌≡◌, ◌∷◌
 from Rattle.paths.specs use Path, Index, same, at_path, collect, expand
 from Rattle.paths.types use Mark, Entry
-from Rattle.review.types use Answer
-from Rattle.review.types.Answer use Unobserved
-from Rattle.review.specs use Observations, rows, decide, Reviewed, evidence, group, empty
+from Rattle.rarch_review.types use Answer
+from Rattle.rarch_review.types.Answer use Unobserved
+from Rattle.rarch_review.specs use Observations, rows, decide, Reviewed, evidence, group, empty
 from std.Path use ap, sym, ◌∙◌
 from Rattle.core.specs.Lemmas.Traits.CmpLists use same_if_list_eq
 from std.List use append-nil, append_assoc
 
 from Rattle.files.types use Change, Item, Family, Policy
 from Rattle.files.specs use judge, rule, report
-from Rattle.review.types use Seen, Group
-from Rattle.review.types.Answer use Decided
-from Rattle.review.specs use observed, inspect, roles
+from Rattle.rarch_review.types use Seen, Group
+from Rattle.rarch_review.types.Answer use Decided
+from Rattle.rarch_review.specs use observed, inspect, roles
 
 pub ruleset default_tactic = (with_maps, append-nil, append_assoc)
 

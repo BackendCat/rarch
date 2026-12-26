@@ -1,7 +1,13 @@
 load("@rattle//bazel:rules.bzl", "rattle_library")
 
 rattle_library(
-    name = "review",
+    name = "rarch_review",
     visibility = ["//visibility:public"],
     deps = ["//files", "//paths", "//owners", "@rattle//library/std"],
+)
+
+alias(
+    name = "review",
+    actual = ":rarch_review",
+    visibility = ["//visibility:public"],
 )

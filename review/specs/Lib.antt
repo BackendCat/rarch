@@ -12,8 +12,8 @@ from Rattle.owners.types.Disk use Missing, File, EmptyDirectory
 from Rattle.owners.types.Claim use KeepFile, KeepDirectory, AddFile, AddDirectory, RemoveFile, RemoveDirectory
 from Rattle.owners.types.Verdict use Clear, Unowned
 from Rattle.owners.specs use check
-from Rattle.review.types use Seen, Group, Answer
-from Rattle.review.types.Answer use Untouched, Unobserved, Conflict, DirectoryTransfer, Overlap, OwnershipOnly, Unknown, Decided
+from Rattle.rarch_review.types use Seen, Group, Answer
+from Rattle.rarch_review.types.Answer use Untouched, Unobserved, Conflict, DirectoryTransfer, Overlap, OwnershipOnly, Unknown, Decided
 
 abbrev pub Observations : Type 0
 Observations = Map Path Seen
