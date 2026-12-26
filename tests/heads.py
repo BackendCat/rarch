@@ -137,6 +137,16 @@ class Damaged(System):
 
 
 class Fetch(System):
+    def test_renamed_package(self):
+        folder = self.base / "repo"
+        self.new("extra", files={"etc/y": "new"})
+        self.new().rename(folder / "build.tar")
+        self.assertEqual(self.rarch(2, "--strict", folder), [])
+        self.assertIn("not checked: build.tar:", self.errors)
+        (folder / "build.tar").rename(folder / "one.pkg.tar.sig")
+        self.rarch(2, folder)
+        self.assertIn("not checked: one.pkg.tar.sig:", self.errors)
+
     def test_single_pass_and_reverse_order(self):
         archive = self.new()
         with patch.object(heads, "Popen", wraps=heads.Popen) as started:

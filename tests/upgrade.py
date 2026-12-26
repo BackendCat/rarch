@@ -38,7 +38,12 @@ class Edits(System):
         path = self.root / "usr/lib/unit"
         path.write_text("own")
         os.utime(path, (TIME, TIME))
-        for args in [(), (self.base / "repo",)]:
+        # repo-add also wrote database files. Stage only the package for -U.
+        staged = self.base / "staged"
+        staged.mkdir()
+        archive, = (self.base / "repo").glob("*.pkg.tar")
+        shutil.copy(archive, staged)
+        for args in [(), (staged,)]:
             self.assertEqual(self.rarch(0, *args), [])
             self.assertEqual(self.errors.count("size and date"), 1)
             self.assertIn("--strict", self.errors)

@@ -145,7 +145,11 @@ def check(args, work, progress):
 def staged(folder, progress, keep):
     incoming, wrong = [], {}
     for path in progress.items("Reading archives", sorted(folder.iterdir())):
-        if ".pkg.tar" in path.name and not path.name.endswith(".sig"):
+        if ".pkg.tar" not in path.name or path.name.endswith(".sig"):
+            wrong[path.name] = "expected a package name containing .pkg.tar without a .sig suffix"
+        elif not path.is_file():
+            wrong[path.name] = "expected a regular file"
+        else:
             try:
                 package = heads.package(path)[0]
             except (heads.Short, *heads.ERRORS) as error:

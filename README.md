@@ -140,10 +140,10 @@ After Ctrl-C the shell usually reports 130. Run the upgrade separately after rea
 Like pacman, `rarch --root "$root"` reads the host's `/etc/pacman.conf`.
 To use the other system's rules, pass `--config "$root/etc/pacman.conf"` to both programs.
 
-For a local AUR build, give rarch a folder containing just the finished
-archives you intend to install together. Folder mode skips dependency resolution and removals.
-It runs no AUR helper. A normal run follows pacman's
-`IgnorePkg`. Folder mode checks every supplied archive.
+Stage only packages to install together. Names must contain `.pkg.tar`
+and must not end in `.sig`. Unchecked entries give status 2.
+Folder mode skips dependency resolution, removals and AUR helpers.
+A normal run follows pacman's `IgnorePkg`.
 Check again if the package set, repository data or file rules change.
 
 ## What it reads, fetches and leaves
