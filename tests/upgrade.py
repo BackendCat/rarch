@@ -172,6 +172,15 @@ class Upgrade(Fixture):
         self.repo(self.new())
         self.compare(2, {"x": "new"}, "Unknown 'etc/x'")
 
+    def test_effective_config(self):
+        self.old()
+        self.put("edit")
+        self.repo(self.new(), policy=f"RootDir = {self.root}\nDBPath = {self.db}\nVerbosePkgLists\n")
+        result = self.check(1, sync=True, configured=True)
+        self.assertIn(f"root {str(self.root)!r}  db {str(self.db)!r}", result)
+        self.assertIn("lost  'etc/x'", result)
+        self.assertIn("effective configuration sha256", result)
+
     def test_private_download(self):
         self.old()
         self.put("edit")

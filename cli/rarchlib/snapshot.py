@@ -22,30 +22,35 @@ class Settings:
     db: Path
     caches: tuple[Path, ...]
     config: Path
+    effective: tuple[str, ...]
     upgrade: tuple[str, ...]
     exclude: tuple[str, ...]
 
 
 def settings(args):
-    root = args.root.absolute()
-    config = (args.config or root / "etc/pacman.conf").absolute()
-    fields = {"DBPath": [], "CacheDir": [], "NoUpgrade": [], "NoExtract": []}
-    for line in configured(root, config, "-v", *fields):
+    root = args.root.absolute() if args.root else None
+    config = (args.config or (root or Path("/")) / "etc/pacman.conf").absolute()
+    effective = tuple(configured(root, config, "-v"))
+    fields = {"RootDir": [], "DBPath": [], "CacheDir": [], "NoUpgrade": [], "NoExtract": []}
+    for line in effective:
         key, sep, value = line.partition(" = ")
-        if key not in fields or not sep or not value:
-            raise ValueError(f"unexpected configuration line {line!r}")
-        fields[key].append(value)
-    if len(fields["DBPath"]) != 1 or not fields["CacheDir"]:
-        raise ValueError("ambiguous database or cache directory")
+        if key in fields:
+            if not sep or not value:
+                raise ValueError(f"unexpected configuration line {line!r}")
+            fields[key].append(value)
+    if len(fields["RootDir"]) != 1 or len(fields["DBPath"]) != 1 or not fields["CacheDir"]:
+        raise ValueError("ambiguous root, database or cache directory")
+    root = Path(fields["RootDir"][0])
     db = (args.dbpath or Path(fields["DBPath"][0])).absolute()
     caches = (args.cache.absolute(),) if args.cache else tuple(map(Path, fields["CacheDir"]))
     if not all(c.is_absolute() for c in caches):
         raise ValueError("relative cache directory")
-    return Settings(root, db, caches, config, tuple(fields["NoUpgrade"]), tuple(fields["NoExtract"]))
+    return Settings(root, db, caches, config, effective, tuple(fields["NoUpgrade"]), tuple(fields["NoExtract"]))
 
 
 def configured(root, config, *options):
-    reply = subprocess.run(["pacman-conf", "--config", config, "--rootdir", root, *options],
+    override = ["--rootdir", root] if root else []
+    reply = subprocess.run(["pacman-conf", "--config", config, *override, *options],
                            text=True, capture_output=True, stdin=subprocess.DEVNULL, env=ENV, timeout=30)
     if reply.returncode or reply.stderr:
         raise ValueError(f"pacman-conf failed {reply.stderr.strip()}")
@@ -72,21 +77,37 @@ def transaction(lines):
             for line in lines if not line.startswith(omit)]
 
 
-def refresh(options, work, installed):
-    repos = configured(options.root, options.config, "--repo-list")
+def inventory(db):
+    """Include dependency metadata and the evidence for ordinary files."""
+    stamp = hashlib.sha256()
+    for entry in sorted((db / "local").iterdir()):
+        if entry.name == "ALPM_DB_VERSION":
+            continue
+        for key in ("desc", "files", "mtree"):
+            path = entry / key
+            if key == "mtree" and not path.exists():
+                continue
+            with readers.regular(path) as stream:
+                stamp.update(f"{entry.name}/{key}\0".encode())
+                stamp.update(hashlib.file_digest(stream, "sha256").digest())
+    return stamp.hexdigest()
+
+
+def refresh(options, work, installed, stamp):
+    repos = [line[1:-1] for line in options.effective if line.startswith("[") and line != "[options]"]
     if not repos or len(set(repos)) != len(repos) or not all(readers.NAME.fullmatch(r) for r in repos):
         raise ValueError("missing, duplicate or invalid sync repository")
     db = work / "db"
     for folder in ("root", "cache", "db/sync"):
         (work / folder).mkdir(parents=True)
     shutil.copytree(options.db / "local", db / "local", symlinks=True)
-    if readers.local(db) != installed:
+    if readers.local(db) != installed or inventory(db) != stamp:
         raise ValueError("installed database changed during snapshot")
 
     # --cachedir adds a directory. A CacheDir in the config remains
     # eligible even for a download intended for the private cache.
     config = work / "pacman.conf"
-    effective = configured(options.root, options.config, "-v")
+    effective = options.effective
     config.write_text("\n".join(transaction(effective)) + "\n")
     if transaction(configured(options.root, config, "-v")) != transaction(effective):
         raise ValueError("cannot reproduce the effective configuration")

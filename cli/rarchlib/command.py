@@ -22,7 +22,7 @@ def main():
     parser = ArgumentParser(prog="rarch", description="Preview edits and pending files at risk in an upgrade.")
     check = parser.add_subparsers(required=True).add_parser("check", help="check an upgrade")
     check.add_argument("folder", nargs="?", type=Path, help="staged archives in filename order")
-    check.add_argument("--root", type=Path, default=Path("/"))
+    check.add_argument("--root", type=Path)
     check.add_argument("--dbpath", type=Path)
     check.add_argument("--cache", type=Path)
     check.add_argument("--config", type=Path, help="pacman.conf for file policy and paths")
@@ -43,10 +43,10 @@ def preflight(args):
     if (options.db / "db.lck").exists():
         raise ValueError("installed database locked")
     installed = readers.local(options.db)
-    stamp = hashlib.sha256()
-    for package in installed:
-        stamp.update(repr((package.name, package.version, package.files, package.backup)).encode())
-    print(f"installed records sha256 {stamp.hexdigest()}")
+    stamp = snapshot.inventory(options.db)
+    print(f"installed records sha256 {stamp}")
+    config = "\n".join(options.effective).encode()
+    print(f"effective configuration sha256 {hashlib.sha256(config).hexdigest()}")
     print(f"NoUpgrade {options.upgrade!r}  NoExtract {options.exclude!r}")
 
     errors = []
@@ -58,7 +58,7 @@ def preflight(args):
         removed = frozenset()
     else:
         print("private refresh, default replacement answers, confirmation declined")
-        added, removed = synced(options, installed, args.download, errors)
+        added, removed = synced(options, installed, stamp, args.download, errors)
 
     if args.history:
         installed = history(installed, args.history)
@@ -77,6 +77,11 @@ def preflight(args):
     disk, failures = observe(options.root, plan, lambda path: snapshot.matches(options.exclude, path))
     errors.extend(failures)
     answers = review(plan, disk)
+    try:
+        if snapshot.settings(args) != options or snapshot.inventory(options.db) != stamp:
+            errors.append("configuration or installed database changed during check")
+    except ERRORS as error:
+        errors.append(f"cannot recheck snapshot - {error}")
     if (options.db / "db.lck").exists():
         errors.append("installed database locked during check")
     return display(change, plan, answers, disk, errors)
@@ -101,11 +106,11 @@ def staged(folder, errors):
     return tuple(packages)
 
 
-def synced(options, installed, download, errors):
+def synced(options, installed, stamp, download, errors):
     packages = []
     with TemporaryDirectory(prefix="rarch-") as folder:
         work = Path(folder)
-        command, databases = snapshot.refresh(options, work, installed)
+        command, databases = snapshot.refresh(options, work, installed, stamp)
         selected = snapshot.targets(command, databases)
         try:
             removed = snapshot.removals(command, installed, selected)

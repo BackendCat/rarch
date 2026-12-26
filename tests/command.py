@@ -26,9 +26,11 @@ class Fixture(TestCase):
         self.config = self.base / "pacman.conf"
         (self.db / "local/ALPM_DB_VERSION").write_text("9\n")
 
-    def check(self, code, *args, sync=False):
+    def check(self, code, *args, sync=False, configured=False):
         command = [COMMAND, "check", "--root", self.root, "--dbpath", self.db,
                    "--cache", self.cache, "--config", self.config, *args]
+        if configured:
+            command = [COMMAND, "check", "--config", self.config, *args]
         if not sync:
             command.append(self.incoming)
         before = snapshot(self.base)
@@ -45,6 +47,23 @@ class Fixture(TestCase):
 
 
 class Command(Fixture):
+    def test_locked(self):
+        (self.db / "db.lck").touch()
+        self.assertIn("database locked", self.check(2))
+
+    def test_unknown_config(self):
+        self.assertIn("pacman-conf failed", self.check(2, "--config", self.base / "absent"))
+
+    def test_folder_keeps_independent_findings(self):
+        self.install(files={"etc/tool": "old"}, extra="backup = etc/tool\n")
+        (self.root / "etc/tool.pacnew").write_text("notes")
+        make_package(self.incoming, "demo", "2-1", {"etc/tool": "new"}, "backup = etc/tool\n")
+        make_package(self.incoming, "zzscript", "1-1", {".INSTALL": "extra"})
+        result = self.check(2)
+        self.assertIn("partial findings", result)
+        self.assertIn("lost  'etc/tool.pacnew'", result)
+        self.assertIn(".INSTALL", result)
+
     def test_clear(self):
         archive = make_package(self.incoming, "demo", "1-1", {"usr/bin/tool": "new"})
         self.assertIn("clear", self.check(0))
