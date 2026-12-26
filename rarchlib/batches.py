@@ -7,6 +7,7 @@ claims each parent as a directory. Keep one such claim per package and parent.
 from dataclasses import replace
 from itertools import groupby
 import sqlite3
+import zlib
 
 from . import records
 from .disk import word
@@ -27,6 +28,7 @@ class Lists:
     def __init__(self, work, holds):
         self.holds = holds
         self.packages = []
+        self.names = {}
         self.old_md5 = set()
         self.db = sqlite3.connect(work / "lists")
         # A private scratch file. On failure the entire check is discarded.
@@ -39,6 +41,12 @@ class Lists:
     def close(self):
         self.db.close()
 
+    def defer(self, package):
+        # The plan needs names and versions. Avoid retaining a string per installed file while it runs.
+        self.names[package.name] = zlib.compress("\n".join(package.files).encode(), level=1)
+        package.files = ()
+        return package
+
     def incoming(self, package):
         self.add(package, "a")
         return package
@@ -46,6 +54,7 @@ class Lists:
     def installed(self, db, change, progress):
         packages = sorted(change.old.values(), key=lambda p: p.name not in change.retired)
         for package in progress.items("Reading installed defaults", packages):
+            package.files = zlib.decompress(self.names.pop(package.name)).decode().splitlines()
             retiring = package.name in change.retired
             if retiring or any(path.endswith(SIDES) for path in package.files):
                 package.defaults = records.installed_defaults(db, package)

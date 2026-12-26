@@ -61,7 +61,6 @@ def check(args, work, progress):
     if (options.db / "db.lck").exists():
         raise ValueError(f"pacman is at work ({options.db / 'db.lck'} exists)")
     before = pacman.stamp(options.db)
-    installed = records.local(options.db, progress)
 
     def holds(path):
         return pacman.matches(options.hold, path)
@@ -69,6 +68,7 @@ def check(args, work, progress):
     disk = Disk(options.root)
     report = answer.Report()
     with closing(Lists(work, holds)) as lists:
+        installed = records.local(options.db, progress, lists.defer)
         if args.packages:
             incoming, wrong = staged(args.packages, progress, lists.incoming)
             removed, notes, received = frozenset(), [], 0

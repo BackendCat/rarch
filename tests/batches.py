@@ -6,7 +6,7 @@ from unittest import TestCase, main
 
 from fixtures import System
 from outcomes import rows
-from rarchlib import answer
+from rarchlib import answer, records
 from rarchlib.batches import Lists
 from rarchlib.disk import Disk, word
 from rarchlib.plan import Change, Observation, Outcome, judge
@@ -84,6 +84,20 @@ class Table(TestCase):
 
 
 class Owners(System):
+    def test_installed_names(self):
+        for name, files in (("empty", ()), ("one", ("etc/", "etc/one two", "etc/ż"))):
+            entry = self.db / "local" / f"{name}-1-1"
+            entry.mkdir()
+            (entry / "desc").write_text(f"%NAME%\n{name}\n\n%VERSION%\n1-1\n\n")
+            (entry / "files").write_text("%FILES%\n" + "\n".join(files) + "\n\n")
+        with closing(Lists(self.base, lambda path: False)) as lists:
+            installed = records.local(self.db, keep=lists.defer)
+            self.assertFalse(any(p.files for p in installed))
+            change = Change(installed, {"one", "empty"}, [])
+            lists.installed(self.db, change, quiet)
+            paths = {p for part, _ in lists.batches(change) for p in part.leaving}
+            self.assertEqual(paths, {"etc/one two", "etc/ż"})
+
     def test_competing_claims_and_side_names(self):
         self.put("etc/folder/child", "x")
         self.put("etc/plain", "edit")

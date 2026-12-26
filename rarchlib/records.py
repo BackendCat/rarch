@@ -49,7 +49,7 @@ def sections(path):
     return fields
 
 
-def local(db: Path, progress=quiet) -> list[Package]:
+def local(db: Path, progress=quiet, keep=lambda p: p) -> list[Package]:
     """The installed packages. An unknown section is skipped, a missing one is an error."""
     folder = db / "local"
     if (folder / "ALPM_DB_VERSION").read_text().strip() != "9":
@@ -72,7 +72,7 @@ def local(db: Path, progress=quiet) -> list[Package]:
         for line in lists.get("%BACKUP%", ()):
             path, _, digest = line.partition("\t")
             backup[path] = digest if re.fullmatch("[0-9a-f]{32}", digest) else None
-        packages[name] = Package(name, version, files, backup)
+        packages[name] = keep(Package(name, version, files, backup))
     return list(packages.values())
 
 
