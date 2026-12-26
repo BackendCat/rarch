@@ -64,20 +64,9 @@ So `rarch && sudo pacman -Syu` stops when there is something to read.
 ## What it reads, fetches and leaves
 
 - It reads pacman's lists and the files that the upgrade touches. Nothing about them leaves the computer.
-- It asks the servers in `pacman.conf` for newer package lists. For each package it tries the local caches, then fetches the first 64 KiB from a server and continues only if needed.
-- A terminal on standard error shows the step, counts and bytes. After ten seconds without data it names the server. During pacman's refresh it can name only the first configured mirror. Set `NO_COLOR` or `TERM=dumb` to hide the line.
-- It keeps a temporary index in `$TMPDIR` (usually `/tmp`) and removes its folder, also after Ctrl-C, but not after `kill -9`.
-
-### Time and memory
-
-| Made-up system | Installed | Upgrades | Time | Peak resident memory |
-|---|---:|---:|---:|---:|
-| Typical | 1,000 | 194 | 1.9 s | 67 MB |
-| Old, with large file lists | 2,500 | 900 | 11.2 s | 109 MB |
-
-[These tests](tests/scale.py) start with the upgrade already planned and the lists on disk. The files share inodes. Times are medians of three runs on one machine. Memory is the highest sampled sum for rarch and its children. The large run also used about 82 MB for the index. A memory-backed `/tmp` uses RAM for that too.
-
-Allow extra time for pacman and the network. An earlier run of the June to December example, including downloads, took 12 to 38 s and fetched 15 MB of package heads.
+- From the servers in your `pacman.conf` it fetches newer package lists, and the start of each package that isn't in the cache, where its file list stands. 194 packages were 15 MB, and with a good line the whole answer took **12 to 38 s**. Meanwhile the terminal shows what it does and which server it waits for.
+- On an old system with 2,500 packages and 900 upgrades its own part of that took 11 s and 109 MB of memory ([`tests/scale.py`](tests/scale.py)).
+- It works in a folder in `$TMPDIR`, usually `/tmp`, and deletes it, also after Ctrl-C, but not after `kill -9`.
 
 ## Guarantees
 
@@ -103,7 +92,7 @@ The decision for each file is made by a small program in [Rattle](https://github
 - [etckeeper](https://etckeeper.branchable.com) commits `/etc` before each upgrade, and so brings back what was lost there. If you want one tool only, take that. It doesn't warn, and doesn't cover `/usr`.
 - `pacdiff` from pacman-contrib merges `.pacnew` files afterwards.
 - [Pacsea](https://github.com/Firstp1ck/Pacsea), an interface for packages, marks files that may get a `.pacnew` before an install, edited or not.
-- On Debian and Ubuntu there is less need for rarch because [dpkg](https://manpages.ubuntu.com/manpages/noble/man1/dpkg.1.html) normally asks when both you and the package changed a conffile in `/etc`, and [`debsums -c`](https://manpages.ubuntu.com/manpages/noble/man1/debsums.1.html) can flag other edited files in the packages you plan to upgrade.
+- On Debian and Ubuntu you hardly need this: `dpkg` asks before it replaces a file in `/etc` that you changed, and [`debsums -c`](https://manpages.debian.org/stable/debsums/debsums.1.en.html) names edited files elsewhere.
 
 ## Documentation
 
