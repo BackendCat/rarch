@@ -76,7 +76,7 @@ works if you no longer have the release directory.
 For `lost`, rarch prints a Bash command to make a copy. It saves nothing by itself.
 Check the command, run it and check the copies before upgrading.
 It copies links as links. Save link targets and files marked `off` separately if you need them.
-If both a folder link and files behind it would be lost, the command puts those files in a second folder ending in `-behind-1`.
+Check every copy folder. Files behind one lost link go in `-behind-1`, behind two in `-behind-2`, and so on.
 
 ### Why no .pacnew?
 
