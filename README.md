@@ -66,7 +66,6 @@ So `rarch && sudo pacman -Syu` stops when there is something to read.
 - It reads pacman's lists and the files that the upgrade touches. Nothing about them leaves the computer.
 - From the servers in your `pacman.conf` it fetches newer package lists, and the start of each package, where its file list stands. 194 packages took **12 s and 15 MB**.
 - It works in a folder in `/tmp` and deletes it, also after Ctrl-C, but not after `kill -9`.
-- It refuses to run as root.
 
 ## Guarantees
 
@@ -76,7 +75,7 @@ The decision for each file is made by a small program in [Rattle](https://github
 - Each file that the plan touches gets one answer. One that wasn't looked at is named as such.
 - An edit in a file that the same package lists as a backup before and after stays in place.
 
-**The proofs hold for the table, not for pacman.** Tests hold the table against pacman 7.1, with 8,076 combinations and with real packages. The part that reads lists and files is in Python, and tested, not proved.
+**The proofs hold for the table, not for pacman.** Tests hold the table against pacman 7.1, with 8,076 combinations and with real packages. Reading lists and files is Python: tested, not proved.
 
 ## Limits
 
@@ -90,7 +89,7 @@ The decision for each file is made by a small program in [Rattle](https://github
 ## Compared to
 
 - [etckeeper](https://etckeeper.branchable.com) commits `/etc` before each upgrade, and so brings back what was lost there. If you want one tool only, take that. It doesn't warn, and doesn't cover `/usr`.
-- `pacdiff` from pacman-contrib merges `.pacnew` files afterwards. rarch doesn't merge.
+- `pacdiff` from pacman-contrib merges `.pacnew` files afterwards.
 - [Pacsea](https://github.com/Firstp1ck/Pacsea), an interface for packages, marks files that may get a `.pacnew` before an install, edited or not.
 
 ## Documentation
