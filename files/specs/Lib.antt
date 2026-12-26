@@ -1,3 +1,4 @@
+from std.Path use refl
 from RattleGenerated.Prelude use
   Bool, Option, None, Some, cond, false, true, not, eqb, ltb, ℕ, ◌&&◌, ◌||◌, ◌≡◌, ◌≢◌, ◌⊎◌
 from Rattle.files.types use Item, Policy, Family, Change
@@ -82,3 +83,7 @@ judge a b p (Some d) = cond (unknown a b d) None (Some (report a b d (finish a b
 
 abbrev pub Correct : Bool → ℕ → Item → Item → Family → Type 0
 Correct flag x a b f = (flag ≡ false → Safe x a b f) × (flag ≡ true → Loss x a b f)
+
+-- Replacing the pending file loses an edit only if no copy remains.
+lost-pending : (report (record { owner = 1; step = 1; backup = true; digest = 2 }) (record { owner = 1; step = 2; backup = true; digest = 3 }) (record { active = 4; pending = 5; saved = 0; rotated = 0; pending_default = 0; saved_default = 0 }) (record { active = 4; pending = 3; saved = 0; rotated = 0; pending_default = 0; saved_default = 0 })).pending_lost ≡ true
+lost-pending = refl
