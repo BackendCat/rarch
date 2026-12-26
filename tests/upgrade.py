@@ -144,6 +144,7 @@ class Edits(System):
         self.assertEqual(reply.returncode, 1, reply.stderr)
         self.assertIn("etc/x  one 2-1 puts its default in x.pacnew (only root can read it", reply.stdout)
         self.assertIn("etc/y  one 2-1 replaces it (only root can read it", reply.stdout)
+        self.assertIn(" && sudo cp -a ", reply.stdout)
         self.assertNotIn("etc/z", reply.stdout)
         self.assertEqual((self.root / "etc/x").stat(), before)
 
@@ -532,6 +533,14 @@ class Plan(System):
         (tools / "pacman").chmod(0o755)
         self.rarch(0, env=dict(os.environ, PATH=f"{tools}:{os.environ['PATH']}"))
         self.assertIn("this is version 8.0, and rarch was tested with 7.1", self.errors)
+
+    def test_answer_that_cannot_be_written(self):
+        self.install()
+        self.publish(self.new())
+        with open("/dev/full", "wb") as full:
+            reply = subprocess.run([RARCH, "--config", self.config], stdout=full, stderr=subprocess.PIPE, text=True, timeout=60)
+        self.assertEqual(reply.returncode, 2)
+        self.assertIn("cannot write the report", reply.stderr)
 
     def test_root_is_refused(self):
         """In a user namespace the kernel says that we are root, though we are not."""
