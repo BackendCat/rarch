@@ -6,9 +6,41 @@ use history::classify;
 use versions::{Part, Run, Version, compare};
 use owners::{Claim, Disk, check};
 
+use files::Item;
+use paths::{Claim as Owner, Entry, Kind, Mark, Role, project};
+use review::{Answer, Observations, Seen, group, review};
+
 fn main() {
+    let mut entries = Vec::new();
+    let mut observations = Observations::new();
     for line in std::io::stdin().lines() {
         let line = line.unwrap();
+        if let Some(row) = line.strip_prefix("+") {
+            entries.push(entry(row));
+            continue;
+        }
+        if let Some(row) = line.strip_prefix(":") {
+            let (path, seen) = observation(row);
+            assert!(observations.insert(path, seen).is_none());
+            continue;
+        }
+        if line == "?" {
+            for (path, marks) in project(&entries) {
+                if group(&marks).touched {
+                    println!("{}\t{}", labels(&marks), String::from_utf8(path).unwrap());
+                }
+            }
+            continue;
+        }
+        if line == "=" {
+            for (path, _, answer) in review(&entries, &observations) {
+                if let Answer::Untouched = answer {
+                    continue;
+                }
+                println!("{}\t{}", describe(answer), String::from_utf8(path).unwrap());
+            }
+            continue;
+        }
         if let Some(row) = line.strip_prefix("@") {
             ownership(row);
             continue;
@@ -86,4 +118,89 @@ fn ownership(row: &str) {
         _ => panic!("unknown claim"),
     }).collect();
     println!("{:?}", check(&claims, disk));
+}
+
+fn entry(row: &str) -> Entry {
+    let (fields, path) = row.split_once('\t').unwrap();
+    let mut words = fields.split(' ');
+    let role = match words.next().unwrap() {
+        "k" => Role::Keep,
+        "r" => Role::Retire,
+        "a" => Role::Add,
+        _ => panic!("unknown package role"),
+    };
+    let item = Item {
+        owner: words.next().unwrap().parse().unwrap(),
+        step: words.next().unwrap().parse().unwrap(),
+        backup: words.next().unwrap() == "1",
+        digest: words.next().unwrap().parse().unwrap(),
+    };
+    let directory = words.next().unwrap() == "1";
+    let hold = words.next().unwrap() == "1";
+    assert!(words.next().is_none());
+    Entry { path: path.as_bytes().to_vec(), claim: Owner { role, item, directory, hold } }
+}
+
+fn observation(row: &str) -> (Vec<u8>, Seen) {
+    let (fields, path) = row.split_once('\t').unwrap();
+    let mut words = fields.split(' ');
+    let disk = match words.next().unwrap() {
+        "-" => Disk::Missing,
+        "f" => Disk::File,
+        "d" => Disk::EmptyDirectory,
+        "D" => Disk::NonemptyDirectory,
+        "/" => Disk::Outside,
+        _ => panic!("unknown disk state"),
+    };
+    let digest = match words.next().unwrap() {
+        "?" => None,
+        value => Some(value.parse().unwrap()),
+    };
+    let scope = words.next().unwrap() == "1";
+    let skip = words.next().unwrap() == "1";
+    assert!(words.next().is_none());
+    (path.as_bytes().to_vec(), Seen { disk, digest, scope, skip })
+}
+
+fn labels(marks: &[Mark]) -> String {
+    let mut names = String::new();
+    for mark in marks {
+        let label = match (mark.claim.role, mark.kind) {
+            (Role::Keep, Kind::Leaf) => 'k',
+            (Role::Retire, Kind::Leaf) => 'r',
+            (Role::Add, Kind::Leaf) => 'a',
+            (Role::Keep, Kind::Directory) => 'K',
+            (Role::Retire, Kind::Directory) => 'R',
+            (Role::Add, Kind::Directory) => 'A',
+            (_, Kind::Pending) => 'p',
+            (_, Kind::Saved) => 's',
+        };
+        names.push(label);
+        names.push_str(&mark.claim.item.owner.to_string());
+        if mark.claim.item.backup {
+            names.push('*');
+        }
+        names.push(' ');
+    }
+    names
+}
+
+fn describe(answer: Answer) -> String {
+    match answer {
+        Answer::Untouched => panic!("inactive path"),
+        Answer::Unobserved => "Unobserved".to_string(),
+        Answer::Conflict(v) => format!("{:?}", v),
+        Answer::DirectoryTransfer => "DirectoryTransfer".to_string(),
+        Answer::Overlap => "Overlap".to_string(),
+        Answer::OwnershipOnly => "OwnershipOnly".to_string(),
+        Answer::Unknown => "Unknown".to_string(),
+        Answer::Decided(a, b, c) => {
+            let d = c.before;
+            let f = c.after;
+            format!("Files {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
+                a.owner, a.digest, b.owner, b.digest, d.active, d.pending, d.saved,
+                f.active, f.pending, f.saved, f.rotated, c.active_lost as u8,
+                c.pending_lost as u8, c.saved_lost as u8)
+        }
+    }
 }
