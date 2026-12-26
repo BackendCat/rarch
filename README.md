@@ -93,7 +93,7 @@ check local packages. Add `--all` to show more lines with either command.
 
 | Exit status | Meaning |
 |---|---|
-| 0 | No `lost`, `off` or `refuse` reported. There may be `merge` or `back`. Without `--strict`, the warnings below can also give 0 |
+| 0 | rarch reports no `lost`, `off` or `refuse`. There may be `merge` or `back`. Without `--strict`, the warnings below can also give 0 |
 | 1 | At least one `lost`, `off` or `refuse` and no reason for status 2 |
 | 2 | No answer, an incomplete one or, with `--strict`, a warning listed below. Check standard error and the report, including any known losses |
 
