@@ -49,8 +49,15 @@ class Upgrade(Fixture):
         self.old(extra=B)
         self.old("zztwo", {"etc/x.pacnew": "theirs"})
         self.repo(self.new(extra=B))
-        self.compare(1, {"x": "new"}, "side file replaced  'etc/x.pacnew'  owned by zztwo")
+        self.compare(1, {"x": "new"}, "0 losses", "side file replaced  'etc/x.pacnew'  owned by zztwo")
         self.assertIn("missing", pacman(self.base, "-Qk", "zztwo", ok=False))
+
+    def test_edit_to_a_kept_owners_file(self):
+        self.old(extra=B)
+        self.old("zztwo", {"etc/x.pacnew": "theirs"})
+        self.put("review", "x.pacnew")
+        self.repo(self.new(extra=B))
+        self.compare(1, {"x": "new"}, "lost  'etc/x.pacnew'", "owned by zztwo", "1 losses")
 
     def test_plain_control(self):
         self.old()

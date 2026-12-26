@@ -34,10 +34,9 @@ pub struct Group {
     pub directory: usize,
     pub touched: bool,
     pub hold: bool,
-    pub sides: bool,
     pub auxiliary: bool,
     pub direct: bool,
-    pub kept: bool,
+    pub kept: Item,
     pub repeated: bool,
 }
 
@@ -45,22 +44,22 @@ pub fn review(entries: &[Entry], obs: &Observations) -> Vec<(Vec<u8>, Vec<Mark>,
     ensures { specs.Reviewed entries.now obs.now result }
 {
     let index = project(entries);
-    evaluate(index, obs)
+    evaluate(&index, obs)
 }
 
-fn evaluate(index: Index, obs: &Observations) -> Vec<(Vec<u8>, Vec<Mark>, Answer)>
-    ensures { result ≡ specs.rows obs.now index }
+fn evaluate(index: &Index, obs: &Observations) -> Vec<(Vec<u8>, Vec<Mark>, Answer)>
+    ensures { result ≡ specs.rows index.now obs.now index.now }
 {
     let mut out = Vec::new();
     for (path, marks) in index {
-        let answer = decide(&path, obs, &marks);
-        out.push((path, marks, answer));
+        let answer = decide(index, path, obs, marks);
+        out.push((path.clone(), marks.clone(), answer));
     }
     out
 }
 
-fn decide(path: &Vec<u8>, obs: &Observations, marks: &[Mark]) -> Answer
-    ensures { result ≡ specs.decide path.now obs.now marks.now }
+fn decide(index: &Index, path: &Vec<u8>, obs: &Observations, marks: &[Mark]) -> Answer
+    ensures { result ≡ specs.decide index.now path.now obs.now marks.now }
 {
     let g = group(marks);
     if !g.touched {
@@ -68,7 +67,7 @@ fn decide(path: &Vec<u8>, obs: &Observations, marks: &[Mark]) -> Answer
     }
     match evidence(obs, path) {
         None => Answer::Unobserved,
-        Some(d) => resolve(path, obs, g, d, check(&roles(marks), d.disk)),
+        Some(d) => resolve(index, path, obs, g, d, check(&roles(marks), d.disk)),
     }
 }
 
@@ -95,8 +94,8 @@ pub fn needs_bytes(path: &[u8], g: Group) -> bool
         || path.starts_with(b"etc/") || path.ends_with(b".pacnew") || path.ends_with(b".pacsave")
 }
 
-fn resolve(path: &Vec<u8>, obs: &Observations, g: Group, d: Seen, v: Verdict) -> Answer
-    ensures { result ≡ specs.resolve path.now obs.now g d v }
+fn resolve(index: &Index, path: &Vec<u8>, obs: &Observations, g: Group, d: Seen, v: Verdict) -> Answer
+    ensures { result ≡ specs.resolve index.now path.now obs.now g d v }
 {
     if let (Verdict::Unowned, Disk::EmptyDirectory) = (v, d.disk) {
         return Answer::Unknown;
@@ -104,7 +103,7 @@ fn resolve(path: &Vec<u8>, obs: &Observations, g: Group, d: Seen, v: Verdict) ->
     if !eligible(g, v) {
         return Answer::Conflict(v);
     }
-    if (g.auxiliary && g.direct) || g.repeated || (g.kept && g.old.owner > 0) {
+    if (g.auxiliary && g.direct) || g.repeated || (g.kept.owner > 0 && g.old.owner > 0) {
         return Answer::Overlap;
     }
     if g.directory > 0 && g.incoming.owner > 0 && g.directory != g.incoming.owner {
@@ -115,7 +114,7 @@ fn resolve(path: &Vec<u8>, obs: &Observations, g: Group, d: Seen, v: Verdict) ->
     }
 
     let policy = Policy { hold: g.hold, skip: d.skip };
-    let disk = observed(path, obs, g, d);
+    let disk = observed(index, path, obs, d);
     match judge(g.old, g.incoming, policy, disk) {
         Some(c) => Answer::Decided(g.old, g.incoming, c),
         None => Answer::Unknown,
@@ -135,31 +134,37 @@ fn bytes(seen: Option<Seen>) -> Option<usize>
     }
 }
 
-fn family(active: Option<usize>, pending: Option<usize>, saved: Option<usize>) -> Option<Family>
-    ensures { result ≡ specs.family active pending saved }
+fn side_default(index: &Index, path: &Vec<u8>) -> Option<usize>
+    ensures { result ≡ specs.at_side index.now path.now }
 {
-    match (active, pending, saved) {
-        (Some(active), Some(pending), Some(saved)) => Some(Family { active, pending, saved, rotated: 0 }),
-        _ => None,
+    let Some(marks) = index.get(path) else { return None };
+    let g = group(marks);
+    if g.direct || g.repeated || (g.kept.owner > 0 && g.kept.digest == 0) {
+        return None;
     }
+    Some(g.kept.digest)
 }
 
-fn observed(path: &Vec<u8>, obs: &Observations, g: Group, d: Seen) -> Option<Family>
-    ensures { result ≡ specs.observed path.now obs.now g d }
+fn observed(index: &Index, path: &Vec<u8>, obs: &Observations, d: Seen) -> Option<Family>
+    ensures { result ≡ specs.observed index.now path.now obs.now d }
 {
-    if !g.sides {
-        return family(bytes(Some(d)), Some(0), Some(0));
+    let p = pending(path);
+    let s = saved(path);
+    let active = bytes(Some(d));
+    let pend = bytes(evidence(obs, &p));
+    let save = bytes(evidence(obs, &s));
+    match (active, pend, save, side_default(index, &p), side_default(index, &s)) {
+        (Some(active), Some(pending), Some(saved), Some(pending_default), Some(saved_default)) =>
+            Some(Family { active, pending, saved, rotated: 0, pending_default, saved_default }),
+        _ => None,
     }
-    let p = evidence(obs, &pending(path));
-    let s = evidence(obs, &saved(path));
-    family(bytes(Some(d)), bytes(p), bytes(s))
 }
 
 fn account(g: Group, role: Role, kind: Kind, it: Item) -> Group
     ensures { result ≡ specs.account g role kind it }
 {
     match (role, kind) {
-        (Role::Keep, Kind::Leaf) => Group { kept: true, ..g },
+        (Role::Keep, Kind::Leaf) => Group { kept: it, repeated: g.repeated || g.kept.owner > 0, ..g },
         (Role::Retire, Kind::Leaf) => Group {
             old: it, direct: true, repeated: g.repeated || g.old.owner > 0, ..g
         },
@@ -182,7 +187,6 @@ fn step(g: Group, m: Mark) -> Group
     let updated = Group {
         touched: g.touched || active,
         hold: g.hold || (active && c.hold),
-        sides: g.sides || paths::beside(c),
         ..g
     };
     account(updated, c.role, m.kind, c.item)
@@ -194,7 +198,7 @@ pub fn group(marks: &[Mark]) -> Group
     let vacant = Item { owner: 0, step: 0, backup: false, digest: 0 };
     let mut g = Group {
         old: vacant, incoming: vacant, directory: 0, touched: false,
-        hold: false, sides: false, auxiliary: false, direct: false, kept: false, repeated: false,
+        hold: false, auxiliary: false, direct: false, kept: vacant, repeated: false,
     };
     for &mark in marks {
         g = step(g, mark);

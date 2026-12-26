@@ -51,19 +51,21 @@ rule a b p (Some d) = cond (unknown a b d) None (Some (finish a b p d))
 
 abbrev pub lost : ℕ → Item → Item → Family → Bool
 lost x a b f = not (eqb x 0 || eqb x a.digest || eqb x b.digest
+  || eqb x f.pending_default || eqb x f.saved_default
   || eqb x f.active || eqb x f.pending || eqb x f.saved || eqb x f.rotated)
 
-abbrev pub Private : ℕ → Item → Item → Type 0
-Private x a b = (x ≢ 0) × (x ≢ a.digest) × (x ≢ b.digest)
+abbrev pub Private : ℕ → Item → Item → Family → Type 0
+Private x a b f = (x ≢ 0) × (x ≢ a.digest) × (x ≢ b.digest)
+  × (x ≢ f.pending_default) × (x ≢ f.saved_default)
 
 abbrev pub Present : ℕ → Family → Type 0
 Present x f = (x ≡ f.active) ⊎ (x ≡ f.pending) ⊎ (x ≡ f.saved) ⊎ (x ≡ f.rotated)
 
 abbrev pub Safe : ℕ → Item → Item → Family → Type 0
-Safe x a b f = Private x a b → Present x f
+Safe x a b f = Private x a b f → Present x f
 
 abbrev pub Loss : ℕ → Item → Item → Family → Type 0
-Loss x a b f = Private x a b × (Present x f → ⊥)
+Loss x a b f = Private x a b f × (Present x f → ⊥)
 
 
 abbrev pub report : Item → Item → Family → Family → Change

@@ -21,6 +21,8 @@ pub struct Family {
     pub pending: usize,
     pub saved: usize,
     pub rotated: usize,
+    pub pending_default: usize,
+    pub saved_default: usize,
 }
 
 pub fn rule(a: Item, b: Item, p: Policy, disk: Option<Family>) -> Option<Family>
@@ -110,7 +112,8 @@ fn backup(a: Item, b: Item, d: Family) -> Family
 pub fn lost(x: usize, a: Item, b: Item, f: Family) -> bool
     ensures { result ≡ specs.lost x a b f }
 {
-    !(x == 0 || x == a.digest || x == b.digest || x == f.active
+    !(x == 0 || x == a.digest || x == b.digest || x == f.pending_default
+        || x == f.saved_default || x == f.active
         || x == f.pending || x == f.saved || x == f.rotated)
 }
 

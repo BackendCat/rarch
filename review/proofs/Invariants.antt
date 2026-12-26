@@ -17,5 +17,5 @@ roles = record {
 
 abbrev pub evaluate {𝓁} : evaluate-given {𝓁, _}
 evaluate = record {
-  loop-path = λ now. now.out ++ rows now.obs.now now.path-iterator ≡ rows now.obs.now now.args.index;
+  loop-path = λ now. now.out ++ rows now.index.now now.obs.now now.path-iterator ≡ rows now.index.now now.obs.now now.index.now;
 }

@@ -64,7 +64,8 @@ missing observation differently from an observed absence.
   have deleted D. U can keep D even on removal. With D missing, U alone
   installs N at the active name.
 * Count local contents per file family. Bytes are private if they differ
-  from both available defaults. A loss needs private bytes before the
+  from O and N and from any recorded default supplied by a kept owner
+  of P or S. A loss needs private bytes before the
   transaction that occur nowhere in the resulting family. A change of
   name with the bytes preserved is a notice. A held package's file at a
   side name can also disappear. File ownership is a separate check.

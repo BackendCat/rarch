@@ -77,7 +77,7 @@ def local(db: Path) -> tuple[Package, ...]:
 
 
 def defaults(db: Path, package: Package) -> dict[str, str]:
-    """Use recorded mtree digests only for ordinary files of retiring owners."""
+    """Use recorded mtree digests for ordinary files and claimed side names."""
     path = db / "local" / f"{package.name}-{package.version}" / "mtree"
     if not path.exists():
         return {}

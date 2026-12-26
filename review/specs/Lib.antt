@@ -1,7 +1,7 @@
 from RattleGenerated.Prelude use
   List, Bool, Option, None, Some, [], cond, eqb, ltb, not, false, true, ℕ, ◌∷◌, ◌++◌, ◌&&◌, ◌||◌, ◌≡◌
 from Rattle.std.specs.Collections.Hashed use Map, lookup
-from Rattle.paths.specs use Path, Index, Complete, active, beside, pending, saved, same
+from Rattle.paths.specs use Path, Index, Complete, active, at_path, pending, saved, same
 from Rattle.paths.types use Mark, Role, Kind, Entry
 from Rattle.paths.types.Role use Keep, Add, Retire
 from Rattle.paths.types.Kind use Leaf, Directory, Pending, Saved
@@ -25,11 +25,11 @@ vacant = record { owner = 0; digest = 0; step = 0; backup = false }
 abbrev pub empty : Group
 empty = record {
   old = vacant; incoming = vacant; touched = false; directory = 0;
-  hold = false; sides = false; auxiliary = false; direct = false; kept = false; repeated = false;
+  hold = false; auxiliary = false; direct = false; kept = vacant; repeated = false;
 }
 
 abbrev pub account : Group → Role → Kind → Item → Group
-account g Keep Leaf _ = record g { kept = true }
+account g Keep Leaf it = record g { kept = it; repeated = g.repeated || ltb 0 g.kept.owner }
 account g Retire Leaf it = record g {
   old = it; direct = true; repeated = g.repeated || ltb 0 g.old.owner
 }
@@ -46,7 +46,6 @@ step g m =
   let updated = record g {
     touched = g.touched || active c.role;
     hold = g.hold || (active c.role && c.hold);
-    sides = g.sides || beside c;
   } in account updated c.role m.kind c.item
 
 abbrev pub group : Group → List Mark → Group
@@ -78,14 +77,25 @@ abbrev pub bytes : Option Seen → Option ℕ
 bytes None = None
 bytes (Some s) = content s.disk s.digest
 
-abbrev pub family : Option ℕ → Option ℕ → Option ℕ → Option Family
-family (Some d) (Some p) (Some s) = Some (record { active = d; pending = p; saved = s; rotated = 0 })
-family _ _ _ = None
+abbrev pub side_default : Option (List Mark) → Option ℕ
+side_default None = None
+side_default (Some ms) =
+  let g = group empty ms in
+  cond (g.direct || g.repeated || (ltb 0 g.kept.owner && eqb g.kept.digest 0)) None (Some g.kept.digest)
 
-abbrev pub observed : Path → Observations → Group → Seen → Option Family
-observed path obs g d = cond g.sides
-  (family (bytes (Some d)) (bytes (evidence obs (pending path))) (bytes (evidence obs (saved path))))
-  (family (bytes (Some d)) (Some 0) (Some 0))
+abbrev pub at_side : Index → Path → Option ℕ
+at_side index path = side_default (at_path index path)
+
+abbrev pub family : Option ℕ → Option ℕ → Option ℕ → Option ℕ → Option ℕ → Option Family
+family (Some d) (Some p) (Some s) (Some u) (Some v) = Some (record {
+  active = d; pending = p; saved = s; rotated = 0; pending_default = u; saved_default = v
+})
+family _ _ _ _ _ = None
+
+abbrev pub observed : Index → Path → Observations → Seen → Option Family
+observed index path obs d =
+  family (bytes (Some d)) (bytes (evidence obs (pending path))) (bytes (evidence obs (saved path)))
+    (side_default (at_path index (pending path))) (side_default (at_path index (saved path)))
 
 abbrev pub answer : Item → Item → Option Change → Answer
 answer _ _ None = Unknown
@@ -105,29 +115,29 @@ abbrev pub directory_at_file : Verdict → Disk → Bool
 directory_at_file Unowned EmptyDirectory = true
 directory_at_file _ _ = false
 
-abbrev pub resolve : Path → Observations → Group → Seen → Verdict → Answer
-resolve path obs g d v =
+abbrev pub resolve : Index → Path → Observations → Group → Seen → Verdict → Answer
+resolve index path obs g d v =
   cond (directory_at_file v d.disk) Unknown
   (cond (not (eligible g v)) (Conflict v)
-  (cond ((g.auxiliary && g.direct) || g.repeated || (g.kept && ltb 0 g.old.owner)) Overlap
+  (cond ((g.auxiliary && g.direct) || g.repeated || (ltb 0 g.kept.owner && ltb 0 g.old.owner)) Overlap
   (cond (ltb 0 g.directory && ltb 0 g.incoming.owner && not (eqb g.directory g.incoming.owner))
     DirectoryTransfer
   (cond (not (needs_bytes path g) || (eqb g.old.owner 0 && eqb g.incoming.owner 0)) OwnershipOnly
     (answer g.old g.incoming
-      (judge g.old g.incoming (record { hold = g.hold; skip = d.skip }) (observed path obs g d)))))))
+      (judge g.old g.incoming (record { hold = g.hold; skip = d.skip }) (observed index path obs d)))))))
 
-abbrev pub inspect : Path → Observations → Group → List Claim → Option Seen → Answer
-inspect _ _ _ _ None = Unobserved
-inspect path obs g claims (Some d) = resolve path obs g d (check claims d.disk)
+abbrev pub inspect : Index → Path → Observations → Group → List Claim → Option Seen → Answer
+inspect _ _ _ _ _ None = Unobserved
+inspect index path obs g claims (Some d) = resolve index path obs g d (check claims d.disk)
 
-abbrev pub decide : Path → Observations → List Mark → Answer
-decide path obs marks =
+abbrev pub decide : Index → Path → Observations → List Mark → Answer
+decide index path obs marks =
   let g = group empty marks in
-  cond g.touched (inspect path obs g (roles marks) (evidence obs path)) Untouched
+  cond g.touched (inspect index path obs g (roles marks) (evidence obs path)) Untouched
 
-abbrev pub rows : Observations → Index → List (Path × List Mark × Answer)
-rows obs [] = []
-rows obs (x ∷ xs) = (x.0, x.1, decide x.0 obs x.1) ∷ rows obs xs
+abbrev pub rows : Index → Observations → Index → List (Path × List Mark × Answer)
+rows _ obs [] = []
+rows index obs (x ∷ xs) = (x.0, x.1, decide index x.0 obs x.1) ∷ rows index obs xs
 
 abbrev pub Reviewed : List Entry → Observations → List (Path × List Mark × Answer) → Type 0
-Reviewed es obs output = (index : Index) × Complete es index × (output ≡ rows obs index)
+Reviewed es obs output = (index : Index) × Complete es index × (output ≡ rows index obs index)

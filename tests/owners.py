@@ -37,7 +37,7 @@ class Owners(TestCase):
     def test_all_observations_required(self):
         before = Package("first", "1-1", ("etc/d/file",), {"etc/d/file": "old"})
         after = Package("second", "2-1", ("etc/d/file",), hashes={"etc/d/file": "new"})
-        kept = package("other", "etc/d/file.pacnew")
+        kept = Package("other", "1-1", ("etc/d/file.pacnew",), hashes={"etc/d/file.pacnew": "theirs"})
         for installed in permutations((before, kept)):
             plan = project(Change(installed, frozenset(["first"]), (package("first"), after)))
             keys = {"etc", "etc/d", "etc/d/file", "etc/d/file.pacnew", "etc/d/file.pacsave"}

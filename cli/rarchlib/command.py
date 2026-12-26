@@ -66,7 +66,7 @@ def preflight(args):
     retired = removed | old.intersection(p.name for p in added)
     packages = []
     for package in installed:
-        if package.name in retired:
+        if package.name in retired or any(p.endswith((".pacnew", ".pacsave")) for p in package.files):
             try:
                 package = replace(package, hashes=readers.defaults(options.db, package))
             except ERRORS as error:
