@@ -6,8 +6,34 @@ from RattleGenerated.Prelude use ℕ, true, false, ◌≡◌
 from Rattle.files.types use Item, Family
 from Rattle.files.specs use lost, Safe, Loss
 
+from Rattle.files.types use Policy, Change
+from Rattle.files.specs use Correct, judge, finish, report, unknown
+from RattleGenerated.Prelude use Some, None, Option, Bool, refl
+from std.Path use subst, sym
+
 pub safe : (x : ℕ) (a b : Item) (f : Family) → lost x a b f ≡ false → Safe x a b f
 safe x a b f quiet own = grind (own.0, own.1, own.2)
 
 pub warning : (x : ℕ) (a b : Item) (f : Family) → lost x a b f ≡ true → Loss x a b f
 warning x a b f warned = ((λ h. grind, λ h. grind, λ h. grind), λ h. grind)
+
+pub accurate : (a b : Item) (d f : Family) →
+  Correct (report a b d f).active_lost d.active a b f ×
+  Correct (report a b d f).pending_lost d.pending a b f ×
+  Correct (report a b d f).saved_lost d.saved a b f
+accurate a b d f =
+  ((safe d.active a b f, warning d.active a b f),
+   (safe d.pending a b f, warning d.pending a b f),
+   (safe d.saved a b f, warning d.saved a b f))
+
+pub judged : (a b : Item) (p : Policy) (disk : Option Family) (c : Change)
+  → judge a b p disk ≡ Some c →
+  (disk ≡ Some c.before) × (c.after ≡ finish a b p c.before) ×
+  Correct c.active_lost c.before.active a b c.after ×
+  Correct c.pending_lost c.before.pending a b c.after ×
+  Correct c.saved_lost c.before.saved a b c.after
+judged a b p None c ok = absurd (grind only ok)
+judged a b p (Some d) c ok =
+  let same : c ≡ report a b d (finish a b p d) = grind only ok in
+  let h = accurate a b d (finish a b p d) in
+  rw same (refl, refl, h.0, h.1, h.2)

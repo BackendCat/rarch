@@ -113,3 +113,27 @@ pub fn lost(x: usize, a: Item, b: Item, f: Family) -> bool
     !(x == 0 || x == a.digest || x == b.digest || x == f.active
         || x == f.pending || x == f.saved || x == f.rotated)
 }
+
+#[derive(Clone, Copy)]
+pub struct Change {
+    pub before: Family,
+    pub after: Family,
+    pub active_lost: bool,
+    pub pending_lost: bool,
+    pub saved_lost: bool,
+}
+
+pub fn judge(a: Item, b: Item, p: Policy, disk: Option<Family>) -> Option<Change>
+    ensures { result ≡ specs.judge a b p disk }
+{
+    match (disk, rule(a, b, p, disk)) {
+        (Some(before), Some(after)) => Some(Change {
+            before,
+            after,
+            active_lost: lost(before.active, a, b, after),
+            pending_lost: lost(before.pending, a, b, after),
+            saved_lost: lost(before.saved, a, b, after),
+        }),
+        _ => None,
+    }
+}

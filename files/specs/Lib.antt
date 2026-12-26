@@ -1,6 +1,6 @@
 from RattleGenerated.Prelude use
   Bool, Option, None, Some, cond, false, true, not, eqb, ltb, ℕ, ◌&&◌, ◌||◌, ◌≡◌, ◌≢◌, ◌⊎◌
-from Rattle.files.types use Item, Policy, Family
+from Rattle.files.types use Item, Policy, Family, Change
 
 -- Zero denotes absence. Nonzero identifiers stand for equal bytes or
 -- equal owners. Step zero on an old item denotes separate removal.
@@ -64,3 +64,19 @@ Safe x a b f = Private x a b → Present x f
 
 abbrev pub Loss : ℕ → Item → Item → Family → Type 0
 Loss x a b f = Private x a b × (Present x f → ⊥)
+
+
+abbrev pub report : Item → Item → Family → Family → Change
+report a b d f = record {
+  before = d; after = f;
+  active_lost = lost d.active a b f;
+  pending_lost = lost d.pending a b f;
+  saved_lost = lost d.saved a b f;
+}
+
+abbrev pub judge : Item → Item → Policy → Option Family → Option Change
+judge _ _ _ None = None
+judge a b p (Some d) = cond (unknown a b d) None (Some (report a b d (finish a b p d)))
+
+abbrev pub Correct : Bool → ℕ → Item → Item → Family → Type 0
+Correct flag x a b f = (flag ≡ false → Safe x a b f) × (flag ≡ true → Loss x a b f)
