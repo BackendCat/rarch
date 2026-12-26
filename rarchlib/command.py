@@ -2,6 +2,7 @@
 from argparse import ArgumentParser
 from contextlib import closing
 from pathlib import Path
+import os
 import sqlite3
 import subprocess
 import sys
@@ -88,7 +89,17 @@ def check(args, work, progress):
     if pacman.stamp(options.db) != before:
         troubles.append("pacman changed the installed packages during the check, run rarch again")
     progress.clear()
-    return answer.tell(options.root, change, report, disk, troubles, notes, args.all, received, time.monotonic() - start)
+    try:
+        status = answer.tell(options.root, change, report, disk, troubles, notes, args.all, received, time.monotonic() - start)
+        sys.stdout.flush()
+        return status
+    except OSError as error:
+        # Python retries a failed flush at exit, overriding the status with 120.
+        with open(os.devnull, "wb") as sink:
+            os.dup2(sink.fileno(), sys.stdout.fileno())
+        if not isinstance(error, BrokenPipeError):
+            print(f"rarch: cannot write the report. {error}", file=sys.stderr)
+        return 2
 
 
 def staged(folder, progress, keep):
