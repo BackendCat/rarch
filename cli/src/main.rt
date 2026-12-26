@@ -2,6 +2,7 @@
 #![targets("x86_64-linux")]
 
 use std::cmp::Ordering::{Equal, Greater, Less};
+use history::classify;
 use versions::{Part, Run, Version, compare};
 use owners::{Claim, Disk, check};
 
@@ -10,6 +11,19 @@ fn main() {
         let line = line.unwrap();
         if let Some(row) = line.strip_prefix("@") {
             ownership(row);
+            continue;
+        }
+        if let Some(pair) = line.strip_prefix("!") {
+            let (identity, rest) = pair.split_once(' ').unwrap();
+            let (next, old) = rest.split_once(' ').unwrap();
+            let same = match identity {
+                "=" => Some(true),
+                "#" => Some(false),
+                "?" => None,
+                _ => panic!("unknown identity"),
+            };
+            let order = compare(&version(next), &version(old));
+            println!("{:?}", classify(order, same));
             continue;
         }
         let (left, right) = line.split_once(' ').unwrap();

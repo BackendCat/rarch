@@ -40,3 +40,12 @@ configuration and escaping paths are protected even from a sole owner.
 The proof covers any permutation of claims per path and both directions
 of acceptance on this model. Building the index and observing the disk
 are separate trust boundaries. A snapshot can become stale.
+
+## History
+
+A lower version always raises Downgrade. On a tie, a different file
+list or archive SHA-256 raises Rebuilt. Without evidence of identical
+archive bytes, a tie raises Unverified. An archive with the same name
+in a cache cannot establish what was installed. A caller may supply
+the original digest from a trusted record. History only covers the
+current installed name. Renames and earlier uninstalls have no floor.

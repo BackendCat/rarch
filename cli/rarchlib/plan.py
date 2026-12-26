@@ -95,3 +95,23 @@ def claimants(change: Change, path: str) -> tuple[str, ...]:
         package.name for package in (*change.installed, *change.add)
         if any(entry == path or entry.startswith(prefix) for entry in package.files)
     }))
+
+
+def transitions(change: Change) -> list[Conflict]:
+    old = {package.name: package for package in change.installed}
+    pairs = sorted((package.name, package) for package in change.add if package.name in old)
+    lines = []
+    for name, package in pairs:
+        previous = old[name]
+        identity = "?"
+        if previous.digest and package.digest:
+            identity = "=" if previous.digest == package.digest else "#"
+        if sorted(previous.files) != sorted(package.files):
+            identity = "#"
+        lines.append(f"!{identity} {package.version} {previous.version}")
+
+    issues = []
+    for (name, package), answer in zip(pairs, judge(lines), strict=True):
+        if answer not in ("Upgrade", "Identical"):
+            issues.append(Conflict(f"{old[name].version} -> {package.version}", answer, (name,)))
+    return issues
