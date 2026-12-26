@@ -3,6 +3,7 @@ from pathlib import Path
 from unittest import main
 from unittest.mock import patch
 import shutil
+import tarfile
 import tempfile
 
 from fixtures import System
@@ -15,6 +16,23 @@ def target(path):
 
 
 class Fetch(System):
+    def test_single_pass_and_reverse_order(self):
+        archive = self.new()
+        with patch.object(heads, "Popen", wraps=heads.Popen) as started:
+            expected = heads.package(archive)
+        self.assertEqual(started.call_count, 1)
+        reverse = self.base / "reverse"
+        with tarfile.open(archive) as source, tarfile.open(reverse, "w") as dest:
+            for name in (".PKGINFO", ".MTREE"):
+                dest.addfile(source.getmember(name), source.extractfile(name))
+        self.assertEqual(heads.package(reverse), expected)
+
+    def test_changed_package_info(self):
+        archive = self.new()
+        archive.write_bytes(archive.read_bytes().replace(b"pkgname = one", b"pkgname = two"))
+        with self.assertRaises(ValueError):
+            heads.package(archive)
+
     def test_second_cache_before_network(self):
         archive = self.new()
         cache = self.base / "cache"

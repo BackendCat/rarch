@@ -28,8 +28,8 @@ class Short(Exception):
     """The lists go on behind the end of what was read."""
 
 
-def member(archive: Path, name: str) -> bytes:
-    command = [BSDTAR, "-xOqf", archive, name]
+def member(archive: Path, name: str, *more: str) -> bytes:
+    command = [BSDTAR, "-xOqf", archive, name, *more]
     with Popen(command, stdin=DEVNULL, stdout=PIPE, stderr=DEVNULL) as process:
         try:
             raw = process.stdout.read(records.LIMIT + 1)
@@ -46,10 +46,21 @@ def member(archive: Path, name: str) -> bytes:
 
 def package(archive: Path) -> tuple[records.Package, str]:
     """The package and its architecture."""
-    tree, info = member(archive, ".MTREE"), member(archive, ".PKGINFO")
-    defaults = records.mtree(tree)
-    if defaults.get(".PKGINFO", records.Default()).sha256 not in (None, hashlib.sha256(info).hexdigest()):
-        raise ValueError("the .PKGINFO isn't the one that the .MTREE names")
+    # bsdtar writes the two members in archive order. Use the gzip boundary only
+    # when the tree gives the digest of the bytes after it. Older packages may lack SHA-256.
+    try:
+        raw = member(archive, ".MTREE", ".PKGINFO")
+    except ValueError:  # Together they may exceed the limit for one member.
+        raw = b""
+    if raw.startswith(b"\x1f\x8b"):
+        defaults, info = records.tree_and_tail(raw)
+    else:
+        defaults, info = records.mtree(member(archive, ".MTREE")), b""
+    digest = defaults.get(".PKGINFO", records.Default()).sha256
+    if not digest or not info or hashlib.sha256(info).hexdigest() != digest:
+        info = member(archive, ".PKGINFO")
+        if digest is not None and hashlib.sha256(info).hexdigest() != digest:
+            raise ValueError("the .PKGINFO isn't the one that the .MTREE names")
 
     fields = {}
     for line in info.decode("utf-8").split("\n"):

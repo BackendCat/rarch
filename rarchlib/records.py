@@ -82,6 +82,11 @@ def installed_defaults(db: Path, package: Package) -> dict[str, Default]:
 
 
 def mtree(raw: bytes) -> dict[str, Default]:
+    return tree_and_tail(raw)[0]
+
+
+def tree_and_tail(raw: bytes):
+    """The gzip stream ends at the checksum. Keep any following archive member separate."""
     engine = zlib.decompressobj(wbits=31)
     text = engine.decompress(raw, LIMIT)
     if not engine.eof:
@@ -109,7 +114,7 @@ def mtree(raw: bytes) -> dict[str, Default]:
             )
         elif name and not name.startswith("#"):
             raise ValueError(f"unknown line {line[:60]!r} in an .MTREE")
-    return found
+    return found, engine.unused_data
 
 
 def plain(word):
