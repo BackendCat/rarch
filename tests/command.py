@@ -13,7 +13,7 @@ from root import make_package, pacman, setup
 COMMAND = Path(__file__).resolve().parents[1] / "rarch"
 
 
-class Command(TestCase):
+class Fixture(TestCase):
     def setUp(self):
         scratch = TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
@@ -32,7 +32,8 @@ class Command(TestCase):
         if not sync:
             command.append(self.incoming)
         before = snapshot(self.base)
-        reply = run(command, capture_output=True, text=True, timeout=30)
+        env = {k: v for k, v in os.environ.items() if not k.startswith("FAKEROOT") and k != "LD_PRELOAD"}
+        reply = run(command, capture_output=True, text=True, timeout=30, env=env)
         self.assertEqual(snapshot(self.base), before)
         self.assertEqual(reply.returncode, code, reply.stderr + reply.stdout)
         return reply.stdout + reply.stderr
@@ -42,6 +43,8 @@ class Command(TestCase):
         pacman(self.base, "-U", archive)
         return archive
 
+
+class Command(Fixture):
     def test_clear(self):
         archive = make_package(self.incoming, "demo", "1-1", {"usr/bin/tool": "new"})
         self.assertIn("clear", self.check(0))

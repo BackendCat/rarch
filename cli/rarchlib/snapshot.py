@@ -66,6 +66,12 @@ def run(command, *options, replies="", timeout=90):
                           capture_output=True, env=ENV, timeout=timeout)
 
 
+def transaction(lines):
+    omit = ("CacheDir = ", "DBPath = ", "RootDir = ", "LogFile = ", "HookDir = ", "VerbosePkgLists")
+    return [line.rstrip("/") if line.startswith("GPGDir = ") else line
+            for line in lines if not line.startswith(omit)]
+
+
 def refresh(options, work, installed):
     repos = configured(options.root, options.config, "--repo-list")
     if not repos or len(set(repos)) != len(repos) or not all(readers.NAME.fullmatch(r) for r in repos):
@@ -77,7 +83,14 @@ def refresh(options, work, installed):
     if readers.local(db) != installed:
         raise ValueError("installed database changed during snapshot")
 
-    command = ["pacman", "--root", work / "root", "--dbpath", db, "--config", options.config,
+    # --cachedir adds a directory. A CacheDir in the config remains
+    # eligible even for a download intended for the private cache.
+    config = work / "pacman.conf"
+    effective = configured(options.root, options.config, "-v")
+    config.write_text("\n".join(transaction(effective)) + "\n")
+    if transaction(configured(options.root, config, "-v")) != transaction(effective):
+        raise ValueError("cannot reproduce the effective configuration")
+    command = ["pacman", "--root", work / "root", "--dbpath", db, "--config", config,
                "--cachedir", work / "cache", "--logfile", work / "log"]
     if os.geteuid() != 0:
         command.insert(0, "fakeroot")
@@ -130,6 +143,9 @@ def removals(command, installed, selected):
             raise ValueError(f"unexpected resolver question {preview.stderr!r}")
         replies += "\n"
 
+    for line in preview.stderr.splitlines():
+        if line.startswith("warning:"):
+            print(f"pacman {line!r}")
     if not selected and not preview.returncode and "there is nothing to do" in preview.stdout:
         return frozenset()
     if preview.returncode != 1 or not preview.stderr.rstrip().endswith(":: Proceed with installation? [Y/n]"):

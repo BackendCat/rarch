@@ -2,22 +2,46 @@
 from io import BytesIO
 from pathlib import Path
 from subprocess import run
+import gzip
+import hashlib
 import os
 import sys
 import tarfile
 
 
-def make_package(folder, name, version, files, extra=""):
+def make_package(folder, name, version, files, extra="", *, mtree=False):
     archive = folder / f"{name}-{version}-any.pkg.tar"
     info = (
         f"pkgname = {name}\npkgver = {version}\npkgdesc = test\n"
         "builddate = 1700000000\npackager = Test\nsize = 12\narch = any\n" + extra
     )
+    entries = {".PKGINFO": info, **files}
+    if mtree:
+        tree = "#mtree\n"
+        for path, value in files.items():
+            if value is None:
+                tree += f"./{path.rstrip('/')} type=dir\n"
+            elif isinstance(value, tuple):
+                tree += f"./{path} type=link link={value[0]}\n"
+            elif isinstance(value, str):
+                tree += f"./{path} type=file md5digest={hashlib.md5(value.encode()).hexdigest()}\n"
+        entries[".MTREE"] = gzip.compress(tree.encode(), mtime=0)
+
     with tarfile.open(archive, "w", format=tarfile.USTAR_FORMAT) as stream:
-        for path, content in {".PKGINFO": info, **files}.items():
+        for path, content in entries.items():
             member = tarfile.TarInfo(path)
-            member.size = len(content.encode())
-            stream.addfile(member, BytesIO(content.encode()))
+            if content is None:
+                member.type = tarfile.DIRTYPE
+                member.mode = 0o755
+                stream.addfile(member)
+            elif isinstance(content, tuple):
+                member.type = tarfile.SYMTYPE
+                member.linkname, = content
+                stream.addfile(member)
+            else:
+                raw = content if isinstance(content, bytes) else content.encode()
+                member.size = len(raw)
+                stream.addfile(member, BytesIO(raw))
     return archive
 
 
