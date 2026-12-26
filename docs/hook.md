@@ -67,7 +67,7 @@ after a refresh. Do not install individual packages against newer lists.
 | Full disk | A failed check can say `database or disk is full`. Free space before retrying. Removing the hook cannot make room for an upgrade. |
 | No terminal, a service or `--noconfirm` | A clean check can pass. A warning stops the transaction. Run `sudo pacman -Syu` in a terminal to review it. |
 | Graphical updater | A different caller fails the check. Some updaters show only a hook failure. Use terminal pacman for the upgrade. |
-| AUR helper | A local `-U` gives an incomplete answer. Preview the archives with `rarch --strict FOLDER` and review scripts before retrying in a terminal or switching off. |
+| AUR helper | A local `-U` gives an incomplete answer. Preview archives with `./rarch --strict FOLDER` and review scripts before retrying in a terminal or switching off. |
 | Chroot | Missing `/proc` or a different root can prevent identification. Use a normal Arch chroot with proc and terminal devices, or switch off inside it. |
 | Terminal closed at the question | No approval. Check that pacman has exited before retrying. Never clear a database lock while a package manager is running. |
 

@@ -5,7 +5,7 @@ It runs as an ordinary user and leaves the installed files and pacman's lists al
 
 **Read the warnings on standard error even with exit status 0.** rarch can miss an edited `.pacnew` in a folder only root can open. Install scripts and hooks can change more files. rarch was tested with pacman 7.1. Check the plan again before you upgrade. A later `pacman -Syu` can fetch different packages.
 
-For scripts, [`rarch --strict`](#stopping-an-upgrade) also returns 2 when a warning needs review.
+[Install](#install) first. In scripts use the full path. [`--strict`](#stopping-an-upgrade) returns 2 for warnings needing review.
 
 An optional [pacman hook](docs/hook.md) can stop the current upgrade before
 files are replaced. It needs review for install scripts, local `-U` packages
@@ -19,7 +19,7 @@ for general use. The hook can also stop unattended upgrades.
 ## Example
 
 ```console
-$ rarch
+$ ./rarch --all
 194 packages to upgrade. They touch 8 of your edits: 3 lost, 2 put out of use, 2 to merge, 1 unchanged.
 lost    /etc/avahi  your link to ../srv/dotfiles/avahi, pacman puts a folder in its place
 lost    /etc/makepkg.conf.pacnew  pacman 7.1.0.r9.g54d9411-4 replaces it, with your changes in it
@@ -102,7 +102,7 @@ preview covers only files touched by the selected packages.
 
 ### Stopping an upgrade
 
-Run `rarch --strict` to check the next upgrade or `rarch --strict FOLDER` to
+Run `./rarch --strict` for the next upgrade or `./rarch --strict FOLDER` to
 check local packages. Add `--all` to show more lines with either command.
 
 If you edit a file outside `/etc` and restore its date, a change that keeps
@@ -136,7 +136,7 @@ appear in the report. An unexpected failure during the check also gives 2.
 After Ctrl-C the shell usually reports 130. Run the upgrade separately after reading the answer.
 
 `./rarch FOLDER` previews local packages. Use `--root`, `--dbpath` and `--config` as in pacman. Only the last `--cachedir` applies.
-Like pacman, `rarch --root "$root"` reads the host's `/etc/pacman.conf`.
+Like pacman, `./rarch --root "$root"` reads the host's `/etc/pacman.conf`.
 To use the other system's rules, pass `--config "$root/etc/pacman.conf"` to both programs.
 
 Stage only packages to install together. Names must contain `.pkg.tar`
