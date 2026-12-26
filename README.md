@@ -25,7 +25,7 @@ Keep a copy first: mkdir -p ~/before-2026-12-26 && cp -a --parents -t ~/before-2
 
 This is a system of June 2026 with a few edits, asked in December. [`tests/live.sh`](tests/live.sh) builds it, lets pacman do the upgrade, and checks each line. pacman names `groupmems` and `sshd_config` while it writes. The rest happens without a word.
 
-It keeps an edit only in files that their package lists as a backup. Of the 6,955 files in `/etc` that Arch upgraded between 2026-06-01 and 2026-12-20, 4,668 aren't listed. Where you can, use a file of your own: `systemctl edit nginx` leaves the package's unit alone.
+It keeps an edit only in files that their package lists as a backup. Of the 6,955 files in `/etc` that Arch upgraded between 2026-06-01 and 2026-12-20, 4,668 aren't listed.
 
 ## Install
 
@@ -37,7 +37,7 @@ tar -xf rarch-0.1.0-linux-x86_64.tar.gz
 rarch-0.1.0-linux-x86_64/rarch
 ```
 
-The second command is optional: it asks GitHub whether [this workflow](.github/workflows/release.yml) made the archive, and needs [gh](https://cli.github.com). rarch needs `python` and `fakeroot`. Keep its folder together, and link to `rarch` from `~/.local/bin`. There is no AUR package yet.
+The second command is optional: it asks GitHub whether [this workflow](.github/workflows/release.yml) made the archive, and needs [gh](https://cli.github.com). rarch needs `python` and `fakeroot`. There is no AUR package yet.
 
 ## Reading the answer
 
@@ -57,9 +57,9 @@ The second command is optional: it asks GitHub whether [this workflow](.github/w
 | 1 | Something is |
 | 2 | No answer, or not a complete one. Standard error says what wasn't checked |
 
-So `rarch && sudo pacman -Syu` stops when there is something to read. An answer from yesterday may be about other packages.
+So `rarch && sudo pacman -Syu` stops when there is something to read.
 
-`rarch FOLDER` asks about the package files in a folder instead, such as those that an AUR helper built. `--root`, `--dbpath`, `--cachedir` and `--config` are those of pacman.
+`rarch FOLDER` asks about the package files in a folder instead, such as those from the AUR. `--root`, `--dbpath`, `--cachedir` and `--config` are those of pacman.
 
 ## What it reads, fetches and leaves
 
@@ -84,9 +84,8 @@ The decision for each file is made by a small program in [Rattle](https://github
 - In `/usr` a file with the size and date that the package gave it counts as unedited. `/etc` is read in full.
 - Changed modes and owners aren't reported, only contents and links.
 - A file that only root can read counts as edited if its size or date changed.
-- It believes the servers about the lists.
-- AUR packages aren't part of `pacman -Syu`, and so not of the answer.
-- With another pacman than 7.1 it says that it wasn't tested with it.
+- It believes the servers about the file lists.
+- It is measured with pacman 7.1, and says so if yours is another.
 
 ## Compared to
 

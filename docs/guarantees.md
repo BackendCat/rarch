@@ -16,7 +16,7 @@ Python: tested, not proved.
 |---|---|---|
 | If the table leaves your bytes in none of the file, its `.pacnew`, its `.pacsave` and `.pacsave.1`, the judge flags them as lost, and only then | proof | `judged`, `accurate` in `files/proofs` |
 | Your bytes are all that differ from the old default, the new one, and what another installed package has under that name | proof, as the definition `Private` | `files/specs` |
-| pacman 7.1 does what the table says | tests: 8,076 combinations, 31 real packages with 20 sets of edits, one whole system | `outcomes.py`, `real.py`, `live.sh` |
+| pacman 7.1 does what the table says | tests: 8,076 combinations, 32 real packages with 20 sets of edits, one whole system | `outcomes.py`, `real.py`, `live.sh` |
 | A file gets one answer, from all packages that have to do with it, in whatever order they come | proof for one answer and all packages; tests for the order | `exactly_once`; `judge.py: test_order_of_packages_and_files` |
 | The answer for a file is about what was seen at that file, and not at another | proof for the judge | `reported` in `review/proofs` |
 | An edit in a file that the same package lists as a backup before and after stays under its name | proof for the table | `backup_stays` |
@@ -48,7 +48,7 @@ Python: tested, not proved.
 |---|---|---|
 | No file of the system changes. Not its content, date or mode | tests, before and after each call | `fixtures.py: rarch` |
 | It works where only its temporary folder can be written, and refuses root | tests | `upgrade.py: test_everything_is_read_only`, `test_root_is_refused` |
-| After the end, Ctrl-C, a kill or a closed terminal no file and no process of it is left | tests, at 15 moments | `upgrade.py: test_nothing_is_left_behind` |
+| After the end, Ctrl-C, `kill` or a closed terminal no file and no process of it is left. `kill -9` does leave them | tests, three signals at five moments each | `upgrade.py: test_nothing_is_left_behind` |
 | Nothing about your files goes over the network | **nothing**, read in the code: the servers see the requests of `pacman -Sy` and the names of the packages | `heads.py`, `pacman.py` |
 
 ## Together
@@ -65,7 +65,7 @@ Python: tested, not proved.
 - **AnTT, Rattle's compiler and library**, and that `files/specs/Lib.antt` says what [the table](files.md) says. The same table is written a third time in `outcomes.py`.
 - **pacman's text.** The plan comes from `pacman -Su --print` and the question before the start. Another text gives no answer, not a wrong one. Another version than 7.1 is named.
 - **makepkg.** The lists stand at the start of a package, and `.MTREE` has the SHA-256 of each file. A package made in another way isn't checked, and is named.
-- **The servers.** The start of a package isn't signed by itself. A server that lies in it can hide a loss, and can't change the computer.
+- **The servers.** The start of a package isn't signed by itself. A server that lies in it can hide a loss or invent one, and can't change the computer.
 - **SHA-256**, and MD5 for packages installed long ago.
 
 ## What we do not promise
