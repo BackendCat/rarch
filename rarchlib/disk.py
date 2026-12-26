@@ -10,7 +10,6 @@ from .plan import Observation
 class Disk:
     def __init__(self, root: Path):
         self.root = str(root).rstrip("/") + "/"
-        self.folders = {}
         self.old_md5 = set()
         self.closed = set()    # Folders that only root can enter
         self.guessed = set()   # Files that only root can read, changed since they were installed
@@ -18,24 +17,12 @@ class Disk:
 
     def status(self, path):
         """lstat, or None if nothing is there. Links in the folders above are followed, as pacman does."""
-        folder, _, name = path.rpartition("/")
-        if folder not in self.folders:
-            try:
-                with os.scandir(self.root + folder) as entries:
-                    self.folders[folder] = {e.name: e for e in entries}
-            except (FileNotFoundError, NotADirectoryError):
-                self.folders[folder] = {}
-            except PermissionError:
-                self.folders[folder] = None
-        names = self.folders[folder]
         try:
-            if names is None:
-                return os.lstat(self.root + path)
-            return names[name].stat(follow_symlinks=False) if name in names else None
+            return os.lstat(self.root + path)
         except (FileNotFoundError, NotADirectoryError):
             return None
         except PermissionError:
-            self.closed.add(folder)
+            self.closed.add(path.rpartition('/')[0])
             raise
 
     def look(self, path, change) -> Observation | None:

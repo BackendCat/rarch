@@ -1,5 +1,6 @@
 """What pacman wrote down: the installed packages, and the lists inside a package."""
 from dataclasses import dataclass, field
+from io import BytesIO
 from pathlib import Path
 import re
 import zlib
@@ -9,7 +10,7 @@ from .progress import quiet
 LIMIT = 256 << 20
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Default:
     """One line of an .MTREE: the file as the package ships it."""
     folder: bool = False
@@ -87,7 +88,8 @@ def mtree(raw: bytes) -> dict[str, Default]:
         raise ValueError("the .MTREE is cut short or too large")
 
     common, found = {}, {}
-    for line in text.decode("utf-8").split("\n"):
+    for raw_line in BytesIO(text):
+        line = raw_line.decode("utf-8").removesuffix("\n")
         name, _, rest = line.partition(" ")
         if name == "/set":
             common = dict(word.partition("=")[::2] for word in rest.split())
