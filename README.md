@@ -1,7 +1,7 @@
 # rarch
 
 Run it before `pacman -Syu` on Arch Linux. It names the edits you made to installed files that this upgrade would replace, delete or put out of use.<br>
-It only reads, runs as an ordinary user, and needs seconds.
+It changes nothing, runs as an ordinary user, and needs seconds.
 
 [![proved build](https://github.com/BackendCat/rarch/actions/workflows/proved.yml/badge.svg)](https://github.com/BackendCat/rarch/actions/workflows/proved.yml)
 [![platform: x86-64 Arch Linux](https://img.shields.io/badge/platform-x86--64%20Arch%20Linux-e9a93c)](#limits)
@@ -23,11 +23,9 @@ merge   /etc/ssh/sshd_config  openssh 10.6p2-1 puts its default in sshd_config.p
 Keep a copy first: mkdir -p ~/before-2026-12-26 && cp -a --parents -t ~/before-2026-12-26 /etc/avahi /etc/makepkg.conf.pacnew /usr/lib/systemd/system/nginx.service
 ```
 
-This is a system of June 2026 with a few edits, asked in December. [`tests/live.sh`](tests/live.sh) builds it, asks, lets pacman do the upgrade, and checks each line.
+This is a system of June 2026 with a few edits, asked in December. [`tests/live.sh`](tests/live.sh) builds it, lets pacman do the upgrade, and checks each line. pacman names `groupmems` and `sshd_config` while it writes. The rest happens without a word.
 
-pacman itself warns about two of these, `groupmems` and `sshd_config`, and only while it writes. The rest happens without a word.
-
-pacman keeps an edit only in files that their package lists as a backup. Of the 6,955 files in `/etc` that Arch upgraded between 2026-06-01 and 2026-12-20, 4,668 aren't listed, and nothing in `/usr` is. Where a program allows it, put your settings into a file of your own: `systemctl edit nginx` leaves the package's unit alone.
+It keeps an edit only in files that their package lists as a backup. Of the 6,955 files in `/etc` that Arch upgraded between 2026-06-01 and 2026-12-20, 4,668 aren't listed. Where you can, use a file of your own: `systemctl edit nginx` leaves the package's unit alone.
 
 ## Install
 
@@ -39,9 +37,7 @@ tar -xf rarch-0.1.0-linux-x86_64.tar.gz
 rarch-0.1.0-linux-x86_64/rarch
 ```
 
-The second command is optional: it asks GitHub whether [this workflow](.github/workflows/release.yml) made the archive, and needs [gh](https://cli.github.com). Keep the folder together. A link from `~/.local/bin` to `rarch` works.
-
-It needs `python` and `fakeroot`. There is no AUR package yet. [CONTRIBUTING.md](CONTRIBUTING.md) says how to build it.
+The second command is optional: it asks GitHub whether [this workflow](.github/workflows/release.yml) made the archive, and needs [gh](https://cli.github.com). rarch needs `python` and `fakeroot`. Keep its folder together, and link to `rarch` from `~/.local/bin`. There is no AUR package yet.
 
 ## Reading the answer
 
@@ -61,7 +57,7 @@ It needs `python` and `fakeroot`. There is no AUR package yet. [CONTRIBUTING.md]
 | 1 | Something is |
 | 2 | No answer, or not a complete one. Standard error says what wasn't checked |
 
-So `rarch && sudo pacman -Syu` stops when there is something to read. Ask right before the upgrade, since newer lists can bring other packages.
+So `rarch && sudo pacman -Syu` stops when there is something to read. An answer from yesterday may be about other packages.
 
 `rarch FOLDER` asks about the package files in a folder instead, such as those that an AUR helper built. `--root`, `--dbpath`, `--cachedir` and `--config` are those of pacman.
 
@@ -69,8 +65,8 @@ So `rarch && sudo pacman -Syu` stops when there is something to read. Ask right 
 
 - It reads pacman's lists and the files that the upgrade touches. Nothing about them leaves the computer.
 - From the servers in your `pacman.conf` it fetches newer package lists, and the start of each package, where its file list stands. 194 packages took **12 s and 15 MB**.
-- It works in a folder in `/tmp` and deletes it, also after Ctrl-C. After `kill -9`, delete `/tmp/rarch-*` yourself.
-- It refuses to run as root, and a test runs it where only its own folder can be written.
+- It works in a folder in `/tmp` and deletes it, also after Ctrl-C, but not after `kill -9`.
+- It refuses to run as root.
 
 ## Guarantees
 
@@ -80,15 +76,15 @@ The decision for each file is made by a small program in [Rattle](https://github
 - Each file that the plan touches gets one answer. One that wasn't looked at is named as such.
 - An edit in a file that the same package lists as a backup before and after stays in place.
 
-**The proofs hold for the table, not for pacman.** Tests hold the table against pacman 7.1: 8,076 combinations, 31 real packages with 20 sets of edits, and a whole system. The part that reads lists and files is in Python, and tested, not proved. [Every promise](docs/guarantees.md) has its row.
+**The proofs hold for the table, not for pacman.** Tests hold the table against pacman 7.1, with 8,076 combinations and with real packages. The part that reads lists and files is in Python, and tested, not proved.
 
 ## Limits
 
-- Install scripts and hooks can change files too. rarch says how many packages have a script, not what it does.
+- Install scripts and hooks can change files too. rarch doesn't foresee that.
 - In `/usr` a file with the size and date that the package gave it counts as unedited. `/etc` is read in full.
 - Changed modes and owners aren't reported, only contents and links.
 - A file that only root can read counts as edited if its size or date changed.
-- It believes the servers about the lists. Packages in pacman's cache are read from there.
+- It believes the servers about the lists.
 - AUR packages aren't part of `pacman -Syu`, and so not of the answer.
 - With another pacman than 7.1 it says that it wasn't tested with it.
 
@@ -97,7 +93,6 @@ The decision for each file is made by a small program in [Rattle](https://github
 - [etckeeper](https://etckeeper.branchable.com) commits `/etc` before each upgrade, and so brings back what was lost there. If you want one tool only, take that. It doesn't warn, and doesn't cover `/usr`.
 - `pacdiff` from pacman-contrib merges `.pacnew` files afterwards. rarch doesn't merge.
 - [Pacsea](https://github.com/Firstp1ck/Pacsea), an interface for packages, marks files that may get a `.pacnew` before an install, edited or not.
-- [aconfmgr](https://github.com/CyberShadow/aconfmgr) writes down all changes to a system, so that you can make it again.
 
 ## Documentation
 

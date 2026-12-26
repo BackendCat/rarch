@@ -1,20 +1,17 @@
 # What happens to one file
 
-Reference observations use pacman 7.1.0 and libalpm 16.0.1, ordinary
-transactions with no overwrite options, scripts or hooks. The starting
-points are [pacman(8)](https://man.archlinux.org/man/pacman.8.en#HANDLING_CONFIG_FILES)
-and [pacman.conf(5)](https://man.archlinux.org/man/pacman.conf.5.en).
-The manuals describe backup comparisons and policy. The extra writes,
-order and removal rules below come from measuring final bytes. No source
-from either program was used.
+This is the rule that rarch decides by. It is written down a second time, for the proofs, in
+[files/specs/Lib.antt](../files/specs/Lib.antt). It comes from measuring what pacman 7.1.0 (libalpm 16.0.1) leaves on the
+disk, without its scripts and hooks. [pacman(8)](https://man.archlinux.org/man/pacman.8.en#HANDLING_CONFIG_FILES) and
+[pacman.conf(5)](https://man.archlinux.org/man/pacman.conf.5.en) describe a part of it. The other writes, their order and the
+removals are not in the manuals. No source of pacman was used.
 
 Use the first matching row in each table. O and N denote the old and new
 package bytes for this path. D is the file on disk, P its .pacnew and S
 its .pacsave. A dash means absent. A column left unchanged by a step
-retains the preceding value. U and E mean an effective NoUpgrade or
-NoExtract match. B and C are the old and new backup flags. The recorded
-backup comparison uses MD5. An ordinary old file needs independent
-evidence of its default to distinguish an edit from a vendor change.
+keeps the value before it. U and E mean that NoUpgrade or NoExtract matches. B and C say that the old
+and the new package list the file as a backup. pacman compares backups by the MD5 in its list of installed packages. rarch compares
+by the SHA-256 in the package's own list, and says `unknown` if the two disagree.
 
 ## Before extraction
 
@@ -71,38 +68,27 @@ missing observation differently from an observed absence.
   side name can also disappear. File ownership is a separate check.
   Evidence of equality is trusted, including the installed backup record.
 
-Run `PYTHONPATH=cli fakeroot python3 tests/outcomes.py` in disposable
-storage. The test crosses both flags, four policies, equal and distinct
-defaults, missing, old, new and edited bytes, pending and saved files,
-and both handoff orders. For P and S it tries absence, each equal
-value from earlier columns, and a distinct value. The 8,076 rows use
-representatives of equality classes of contents. Each transaction has many independent names.
-A failed comparison reports its inputs, expected bytes and actual bytes.
-Conflicts need isolated transactions because they can abort the batch.
+`python3 tests/outcomes.py` tries all of this: both flags, both policies, equal and different defaults, a missing, old, new and
+edited file, what lies beside it, and both orders of a hand-over. These are 8,076 rows, one for each way in which the contents
+can be equal or not. For each it compares its own reading of the table, the judge, and what pacman leaves. P and S are absent,
+equal to one of the others, or different.
 
-## Where a row stops
+## A link instead of a file
 
-The input "not a file" does not determine a result. With B and C true,
-distinct O and N, no policy match and no side files, these are separate
-observations. The checker does not follow links to decide between them.
-
-| Object at the active name | Observed active name | Observed P |
+| On the disk | After the upgrade | rarch says |
 | --- | --- | --- |
-| Symlink to O | N, a regular file | absent |
-| Symlink to edited contents | original link | N |
-| Dangling symlink | original link | N |
-| Empty directory | transaction aborted, directory remained | absent |
+| A link where the package has an ordinary file or a link | The package's file or link | `lost` |
+| A backup is a link to other contents, or to nothing | The link stays, and N is at P | `merge` |
+| A backup is a link to a file with the contents O or N | The link can become a plain file | `unknown` |
+| A link in place of a folder of an installed package | An empty folder with the package's files in it. The link is gone, and what was behind it stays there, unused | `lost` for the link, `off` for edits behind it |
+| A link in place of a folder that only a new package has | pacman refuses | `refuse` |
 
-A directory at P was itself replaced with N when D was edited. A
-non-regular object, hard link, unavailable digest needed for comparison,
-or overlapping direct writes gets no byte prediction. A known structural
-conflict can separately stop review. An omitted observation at a touched
-key gets Unobserved. Its family cannot be certified.
+The last two rows are decided outside the judge, and tested (`Owners` in tests/upgrade.py).
 
-Run `PYTHONPATH=cli fakeroot python3 tests/objects.py` for the five
-object examples and 108 isolated unowned plain refusals. See
-`tests/upgrade.py` for ownership of a side path, ordered patterns,
-removals, stale repositories, partial results and directory transfers.
-The tables assume ordinary writable directories, no other transaction,
-and successful renames. The counted contents are D, P and S, including
-S moved to .pacsave.1. Older numbered saves are outside this count.
+## Where the table ends
+
+- A folder, a socket or a device at the name of a file, at P or at S gives `unknown`.
+- S.1 is the last name that the table follows. Older copies move up one number each.
+- If a package owns a file named like P, S or S.1 and the upgrade would write there, only a loss of your own bytes is reported.
+- Two packages that both have the file before the upgrade give `unknown`.
+- Writes by install scripts and hooks, failed writes, a full disk and a second pacman are not in it.

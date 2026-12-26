@@ -1,0 +1,80 @@
+# What rarch promises
+
+The rows are about version 0.1.0. *Proof*: AnTT, the prover of Rattle, checked the theorem or contract for every input, in a
+build with proofs. *Tests* are named `file: function` or by their table in `tests/`, and run against pacman itself.
+*Nothing*: it is meant, and no check holds it.
+
+**The proofs are about the judge**, the program that gets the plan and the contents as numbers and decides. **The rule that
+it follows is a [table](files.md), and that pacman does the same is tested, not proved.** Reading lists and files, and the text of the answer, are
+Python: tested, not proved.
+
+## Promises
+
+**See each edit that is about to go**
+
+| Promise | Held by | Where |
+|---|---|---|
+| If the table leaves your bytes in none of the file, its `.pacnew`, its `.pacsave` and `.pacsave.1`, the judge flags them as lost, and only then | proof | `judged`, `accurate` in `files/proofs` |
+| Your bytes are all that differ from the old default, the new one, and what another installed package has under that name | proof, as the definition `Private` | `files/specs` |
+| pacman 7.1 does what the table says | tests: 8,076 combinations, 31 real packages with 20 sets of edits, one whole system | `outcomes.py`, `real.py`, `live.sh` |
+| A file gets one answer, from all packages that have to do with it, in whatever order they come | proof for one answer and all packages; tests for the order | `exactly_once`; `judge.py: test_order_of_packages_and_files` |
+| The answer for a file is about what was seen at that file, and not at another | proof for the judge | `reported` in `review/proofs` |
+| An edit in a file that the same package lists as a backup before and after stays under its name | proof for the table | `backup_stays` |
+| An edit outside `/etc` is found if it changed the size or the date | tests | `upgrade.py: test_outside_etc` |
+| A half-merged `.pacnew` that goes is named | tests, proof for the table | `upgrade.py: Beside` |
+| A link in place of a package's folder is named, and the edits behind it | tests | `upgrade.py: test_folder_behind_a_link` |
+
+**Not be bothered**
+
+| Promise | Held by | Where |
+|---|---|---|
+| Nothing edited, nothing said. Install scripts and hooks of common packages aren't taken for edits | tests, on a system of 280 packages | `live.sh` |
+| Usual edits of listed files (sshd_config, sudoers, pacman.conf, locale.gen, fstab) give status 0 | tests | `real.py` |
+| A `.pacnew` that nobody changed is never `lost` | tests over five upgrades | `upgrade.py: test_pacnew_that_nobody_touched_is_quiet` |
+
+**Not be told that all is well when it isn't known**
+
+| Promise | Held by | Where |
+|---|---|---|
+| A file that the plan touches and that wasn't looked at is no silent file | proof for the judge, tests for the whole | `absent_observation`; `judge.py: test_each_missing_look_is_told` |
+| A package that can't be read or fetched is named, and the status is 2. What was found stays in the answer | tests | `upgrade.py: test_damaged_and_missing_packages_hide_nothing` |
+| Without package lists, with damaged ones, or while pacman works, there is no answer and status 2 | tests | `upgrade.py: test_no_list`, `test_locked`; `judge.py: test_damaged_database` |
+| A cut or changed package file never gives other lists without an error | tests: each seventh cut, 300 changed bits | `judge.py: test_every_cut_and_many_flips` |
+| Status 0 means that nothing is lost, off or refused, and that all was looked at | tests | all of `upgrade.py` |
+
+**Have nothing changed**
+
+| Promise | Held by | Where |
+|---|---|---|
+| No file of the system changes. Not its content, date or mode | tests, before and after each call | `fixtures.py: rarch` |
+| It works where only its temporary folder can be written, and refuses root | tests | `upgrade.py: test_everything_is_read_only`, `test_root_is_refused` |
+| After the end, Ctrl-C, a kill or a closed terminal no file and no process of it is left | tests, at 15 moments | `upgrade.py: test_nothing_is_left_behind` |
+| Nothing about your files goes over the network | **nothing**, read in the code: the servers see the requests of `pacman -Sy` and the names of the packages | `heads.py`, `pacman.py` |
+
+## Together
+
+| Promise | Held by | Where |
+|---|---|---|
+| NoUpgrade, NoExtract and IgnorePkg count as in pacman | tests | `upgrade.py: Policy` |
+| A package that replaces another, and a file that goes from one to another, are followed | tests | `upgrade.py: Owners` |
+| The copy that the last line proposes has the files, also with spaces and links | tests | `upgrade.py: test_the_copy_that_it_proposes` |
+| The order in which pacman installs is the one that it prints | tests, 32 packages | `real.py` |
+
+## What we rely on
+
+- **AnTT, Rattle's compiler and library**, and that `files/specs/Lib.antt` says what [the table](files.md) says. The same table is written a third time in `outcomes.py`.
+- **pacman's text.** The plan comes from `pacman -Su --print` and the question before the start. Another text gives no answer, not a wrong one. Another version than 7.1 is named.
+- **makepkg.** The lists stand at the start of a package, and `.MTREE` has the SHA-256 of each file. A package made in another way isn't checked, and is named.
+- **The servers.** The start of a package isn't signed by itself. A server that lies in it can hide a loss, and can't change the computer.
+- **SHA-256**, and MD5 for packages installed long ago.
+
+## What we do not promise
+
+- **That the upgrade is the one that was asked about.** Between the answer and `pacman -Syu` a server can get newer packages. Ask right before.
+- **What install scripts and hooks do.** Read `/usr/share/libalpm/hooks` and the package's `.INSTALL` if it matters.
+- **Modes, owners, access lists.** pacman sets them as the package has them. Not reported.
+- **An edit in `/usr` with the old size and date**, as after `touch -r`.
+- **A `.pacnew` in a folder that only root can open.** rarch says how many files are in such folders.
+- **What the merge should be.** Use `pacdiff`.
+- **Edits of files that no package owns.** pacman leaves them alone, or refuses.
+- **That the package's new default suits your edit in another file.** An edit that stays can still stop working with a new version.

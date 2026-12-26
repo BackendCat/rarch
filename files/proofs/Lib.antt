@@ -2,7 +2,7 @@ from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
-from RattleGenerated.Prelude use ℕ, true, false, ◌≡◌
+from RattleGenerated.Prelude use ℕ, true, false, ◌≡◌, ◌≢◌
 from Rattle.files.types use Item, Family
 from Rattle.files.specs use lost, Safe, Loss
 
@@ -38,12 +38,14 @@ judged a b p (Some d) c ok =
   let h = accurate a b d (finish a b p d) in
   rw same (refl, refl, h.0, h.1, h.2)
 
--- What holds without a look at the disk. A file that the same package marks
--- as a backup before and after the upgrade keeps an edit in place.
+-- What holds without a look at the disk. If a file belongs to the same package
+-- before and after the upgrade, and is a backup in both, an edit stays under its
+-- own name, whatever the policy is and whatever lies beside it.
 pub backup_stays : (a b : Item) (p : Policy) (d : Family)
   → a.owner ≡ b.owner → a.backup ≡ true → b.backup ≡ true
-  → lost d.active a b (finish a b p d) ≡ false
-backup_stays a b p d same old new = grind (same, old, new)
+  → d.active ≢ 0 → d.active ≢ a.digest → d.active ≢ b.digest
+  → (finish a b p d).active ≡ d.active
+backup_stays a b p d same old new there own other = grind (same, old, new, there, own, other)
 
 abbrev pub SameDefaults : Family → Family → Type 0
 SameDefaults x y = (x.pending_default ≡ y.pending_default) × (x.saved_default ≡ y.saved_default)

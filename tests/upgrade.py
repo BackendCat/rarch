@@ -78,6 +78,28 @@ class Edits(System):
         self.publish(self.new(files={"etc/l": ("new",), "etc/m": ("new",), "etc/n": "new"}))
         self.upgrade(1, [("lost", "etc/l"), ("lost", "etc/n")], {"l": "-> new", "m": "-> new", "n": "new"})
 
+    def test_backup_that_is_a_link(self):
+        """docs/files.md, A link instead of a file."""
+        for behind, code, word, left in (("edit", 0, "merge", {"x": "-> own", "x" + NEW: "new", "own": "edit"}),
+                                         (None, 0, "merge", {"x": "-> own", "x" + NEW: "new"}),
+                                         ("old", 2, "unknown", {"x": "new", "own": "old"})):
+            with self.subTest(behind):
+                self.setUp()
+                self.install(extra=B)
+                (self.root / "etc/x").unlink()
+                (self.root / "etc/x").symlink_to("own")
+                if behind:
+                    self.put("etc/own", behind)
+                self.publish(self.new(extra=B))
+                self.upgrade(code, [(word, "etc/x")], left)
+
+    def test_folder_at_the_name_of_a_file(self):
+        self.install(extra=B)
+        (self.root / "etc/x").unlink()
+        (self.root / "etc/x").mkdir()
+        self.publish(self.new(extra=B))
+        self.assertEqual([line[:2] for line in self.rarch(2)], [("unknown", "etc/x")])
+
     def test_name_with_letters_and_spaces(self):
         self.install(files={"etc/zażółć gęślą": "old"})
         self.put("etc/zażółć gęślą", "edit")
