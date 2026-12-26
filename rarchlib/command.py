@@ -1,18 +1,21 @@
 """rarch: which of your edits would the next pacman -Syu undo?"""
 from argparse import ArgumentParser
+from contextlib import closing
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 import time
 
 from . import answer, heads, pacman, records
+from .batches import Lists
 from .children import temporary_folder
-from .disk import Disk, word
+from .disk import Disk
 from .progress import Progress
-from .plan import JUDGE, Change, judge
+from .plan import JUDGE, Change
 
 VERSION = "0.1.0"
-ERRORS = (*heads.ERRORS, subprocess.SubprocessError)
+ERRORS = (*heads.ERRORS, subprocess.SubprocessError, sqlite3.Error, OverflowError)
 
 
 def main():
@@ -60,45 +63,44 @@ def check(args, work, progress):
     before = pacman.stamp(options.db)
     installed = records.local(options.db, progress)
 
-    if args.packages:
-        incoming, wrong = staged(args.packages, progress)
-        removed, notes, received = frozenset(), [], 0
-    else:
-        targets, removed, notes = pacman.plan(options, installed, work, progress)
-        found, wrong, received = heads.fetch(targets, options.servers, options.caches, work, progress)
-        incoming = [found[t.name] for t in targets if t.name in found]
-
-    if (running := pacman.version()) != pacman.MEASURED:
-        notes = [*notes, f"this is version {running}, and rarch was tested with {pacman.MEASURED}"]
-    change = Change(installed, removed, incoming, lambda path: pacman.matches(options.hold, path),
-                    lambda path: pacman.matches(options.skip, path))
-    troubles = [f"{name}: {reason}" for name, reason in sorted(wrong.items())]
-    for package in progress.items("Reading installed defaults", installed):
-        side = any(path.endswith((".pacnew", ".pacsave", ".pacsave.1")) for path in package.files)
-        if package.name in change.retired or side:
-            package.defaults = records.installed_defaults(options.db, package)
+    def holds(path):
+        return pacman.matches(options.hold, path)
 
     disk = Disk(options.root)
-    disk.old_md5 = {w for p in installed for path, d in p.defaults.items()
-                    if (w := word(d, p.backup.get(path))) and w.startswith("md5 ")}
-    seen = {path: found for path in progress.items("Checking paths", change.paths) if (found := disk.look(path, change)) is not None}
-    progress.show("Judging paths", 0, len(seen))
     report = answer.Report()
-    report.collect(change, judge(change, seen, word), disk)
+    with closing(Lists(work, holds)) as lists:
+        if args.packages:
+            incoming, wrong = staged(args.packages, progress, lists.incoming)
+            removed, notes, received = frozenset(), [], 0
+        else:
+            targets, removed, notes = pacman.plan(options, installed, work, progress)
+            found, wrong, received = heads.fetch(targets, options.servers, options.caches, work, progress, lists.incoming)
+            incoming = [found[t.name] for t in targets if t.name in found]
+
+        if (running := pacman.version()) != pacman.MEASURED:
+            notes = [*notes, f"this is version {running}, and rarch was tested with {pacman.MEASURED}"]
+        change = Change(installed, removed, incoming, holds, lambda path: pacman.matches(options.skip, path))
+        troubles = [f"{name}: {reason}" for name, reason in sorted(wrong.items())]
+        lists.installed(options.db, change, progress)
+        for part, answers in lists.check(change, disk, progress):
+            report.collect(part, answers, disk)
+
     if pacman.stamp(options.db) != before:
         troubles.append("pacman changed the installed packages during the check, run rarch again")
     progress.clear()
     return answer.tell(options.root, change, report, disk, troubles, notes, args.all, received, time.monotonic() - start)
 
 
-def staged(folder, progress):
+def staged(folder, progress, keep):
     incoming, wrong = [], {}
     for path in progress.items("Reading archives", sorted(folder.iterdir())):
         if ".pkg.tar" in path.name and not path.name.endswith(".sig"):
             try:
-                incoming.append(heads.package(path)[0])
+                package = heads.package(path)[0]
             except (heads.Short, *heads.ERRORS) as error:
                 wrong[path.name] = str(error) if not isinstance(error, heads.Short) else "no package, or a damaged one"
+            else:
+                incoming.append(keep(package))
     if not incoming and not wrong:
         raise ValueError(f"no packages in {folder}")
     return incoming, wrong

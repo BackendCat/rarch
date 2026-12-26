@@ -11,6 +11,7 @@ class Disk:
     def __init__(self, root: Path):
         self.root = str(root).rstrip("/") + "/"
         self.old_md5 = set()
+        self.leaving = None
         self.closed = set()    # Folders that only root can enter
         self.guessed = set()   # Files that only root can read, changed since they were installed
         self.links = {}        # Links in place of a package's folder, which pacman takes away
@@ -52,10 +53,14 @@ class Disk:
         """Whether the plan takes everything out of this folder."""
         try:
             with os.scandir(self.root + path) as entries:
-                return all(
-                    self.vacated(f"{path}/{e.name}", change) and f"{path}/{e.name}" in change.leaving_folders
-                    if e.is_dir(follow_symlinks=False) else f"{path}/{e.name}" in change.leaving
-                    for e in entries)
+                for entry in entries:
+                    child = f"{path}/{entry.name}"
+                    folder = entry.is_dir(follow_symlinks=False)
+                    goes = self.leaving(child, folder) if self.leaving else child in (
+                        change.leaving_folders if folder else change.leaving)
+                    if not goes or (folder and not self.vacated(child, change)):
+                        return False
+                return True
         except PermissionError:
             return False
 

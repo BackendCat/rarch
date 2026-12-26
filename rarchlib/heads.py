@@ -70,7 +70,7 @@ def expected(target, found):
     return package
 
 
-def fetch(targets, servers, caches, work: Path, progress=quiet):
+def fetch(targets, servers, caches, work: Path, progress=quiet, keep=lambda p: p):
     """All packages of the plan, what went wrong by name, and the number of bytes that came over the network."""
     found, wrong, received = {}, {}, 0
     waiting = []
@@ -78,10 +78,12 @@ def fetch(targets, servers, caches, work: Path, progress=quiet):
         cached = next((c / target.file for c in caches if (c / target.file).is_file()), None)
         if cached and cached.stat().st_size == target.size:
             try:
-                found[target.name] = expected(target, package(cached))
-                continue
+                cached_package = expected(target, package(cached))
             except (Short, *ERRORS):
                 pass  # The mirror may have a whole one.
+            else:
+                found[target.name] = keep(cached_package)
+                continue
         waiting.append(target)
 
     left = []
@@ -106,7 +108,7 @@ def fetch(targets, servers, caches, work: Path, progress=quiet):
             for target in progress.items("Reading package lists", waiting):
                 result = read(target, folder / target.name, size)
                 if isinstance(result, records.Package):
-                    found[target.name] = result
+                    found[target.name] = keep(result)
                     wrong.pop(target.name, None)
                 else:
                     wrong[target.name] = result
