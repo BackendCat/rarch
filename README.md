@@ -49,3 +49,26 @@ archive bytes, a tie raises Unverified. An archive with the same name
 in a cache cannot establish what was installed. A caller may supply
 the original digest from a trusted record. History only covers the
 current installed name. Renames and earlier uninstalls have no floor.
+
+## Reader boundary
+
+Python 3.11 or later reads local database version 9, sync .db archives
+and package file lists. It relies on Python's tar header decoder and
+hashes, plus external zstd, gzip or xz for decompression. It accepts
+plain tar too. It reads the compressed file and its digest through one
+open descriptor and checks for changes. It never extracts members.
+
+The reader recognizes the fields described by the [ALPM project](https://alpm.archlinux.page/)
+including [sync records](https://alpm.archlinux.page/specifications/alpm-repo-descv2.5.html).
+It checks identity, membership, backup entries and relevant digest and
+size fields. Other known fields, .BUILDINFO and .MTREE are opaque.
+It does not interpret licenses, dependencies, hooks, local install
+scripts or signatures. Unknown fields, duplicate singleton fields,
+unknown database entries and unsupported archive records stop the check.
+
+Supported tar members are plain files, directories and relative symlinks
+that stay inside the tree lexically. Links are inert leaves. Hard links,
+special files, extended headers including PAX, privilege bits and
+.INSTALL are outside this profile. Limits per archive include 2 GiB
+input, 8 GiB output, one million members and 4 MiB per metadata record.
+These limits do not provide complete resource isolation.
