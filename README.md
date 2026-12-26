@@ -135,7 +135,7 @@ entry and returns status 2. Other readable archives in the folder still
 appear in the report. An unexpected failure during the check also gives 2.
 After Ctrl-C the shell usually reports 130. Run the upgrade separately after reading the answer.
 
-`./rarch FOLDER` previews the package files in a folder instead. The options `--root`, `--dbpath`, `--cachedir` and `--config` have the same meaning as in pacman.
+`./rarch FOLDER` previews local packages. Use `--root`, `--dbpath` and `--config` as in pacman. Only the last `--cachedir` applies.
 Like pacman, `rarch --root "$root"` reads the host's `/etc/pacman.conf`.
 To use the other system's rules, pass `--config "$root/etc/pacman.conf"` to both programs.
 
