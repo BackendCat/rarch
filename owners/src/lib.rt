@@ -16,8 +16,6 @@ pub enum Disk {
     File,
     EmptyDirectory,
     NonemptyDirectory,
-    Changed,
-    Outside,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -26,8 +24,6 @@ pub enum Verdict {
     TwoOwners,
     FileAndDirectory,
     Unowned,
-    Configuration,
-    Escape,
 }
 
 // A child contributes a directory claim at every proper prefix.
@@ -43,9 +39,6 @@ pub fn check(claims: &[Claim], disk: Disk) -> Verdict
     let created = count(claims, AddDirectory);
     let deleted = count(claims, RemoveDirectory);
 
-    if let Disk::Outside = disk {
-        return Verdict::Escape;
-    }
     if kept > 1 || added > 1 || (kept > 0 && added > 0) {
         return Verdict::TwoOwners;
     }
@@ -54,11 +47,6 @@ pub fn check(claims: &[Claim], disk: Disk) -> Verdict
     }
 
     match disk {
-        Disk::Changed => {
-            if removed > 0 || added > 0 || created > 0 || deleted > 0 {
-                return Verdict::Configuration;
-            }
-        }
         Disk::File => {
             if removed == 0 && (added > 0 || created > 0 || deleted > 0) {
                 return Verdict::Unowned;
@@ -74,7 +62,7 @@ pub fn check(claims: &[Claim], disk: Disk) -> Verdict
                 return Verdict::FileAndDirectory;
             }
         }
-        Disk::Missing | Disk::Outside => {}
+        Disk::Missing => {}
     }
     Verdict::Clear
 }

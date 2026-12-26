@@ -1,6 +1,0 @@
-from Rattle.versions.types use Run
-from RattleOwnership.References use RefValue
-from RattleGenerated.Prelude use Bool, List, length, ℕ
-
-abbrev pub runs-size : RefValue (List Run) → RefValue (List Run) → Bool → Bool → ℕ
-runs-size xs _ _ _ = length xs.now

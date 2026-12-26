@@ -1,126 +1,57 @@
+//! Reads one plan from standard input and writes one answer for each path that the plan touches.
+//!
+//! `+ROLE OWNER STEP BACKUP CONTENT DIRECTORY HOLD<tab>PATH`: a file of a package. ROLE is k (stays installed),
+//! r (its old version goes) or a (comes in).
+//! `:KIND CONTENT SKIP<tab>PATH`: what is on the disk. KIND is - (nothing), f, d (a folder that the plan empties) or D.
+//! Equal numbers for CONTENT stand for equal bytes, 0 for none, ? for bytes that could not be told.
 #![dialect(Rust)]
 #![targets("x86_64-linux")]
 
-use std::cmp::Ordering::{Equal, Greater, Less};
-use history::classify;
-use versions::{Part, Run, Version, compare};
-use owners::{Claim, Disk, check};
+use std::io::{BufWriter, Write};
 
 use files::Item;
-use paths::{Claim as Owner, Entry, Kind, Mark, Role, project};
-use review::{Answer, Observations, Seen, group, needs_bytes, review};
+use owners::Disk;
+use paths::{Claim, Entry, Role};
+use review::{Answer, Observations, Seen, review};
 
 fn main() {
     let mut entries = Vec::new();
-    let mut observations = Observations::new();
+    let mut seen = Observations::new();
+    let mut ended = false;
     for line in std::io::stdin().lines() {
         let line = line.unwrap();
-        // Package and observation records carry a tab before the path.
-        // The first character alone can also begin a version.
-        if line.split_once('\t').is_some() {
-            if let Some(row) = line.strip_prefix("+") {
-                entries.push(entry(row));
-            } else {
-                let row = line.strip_prefix(":").unwrap();
-                let (path, seen) = observation(row);
-                assert!(observations.insert(path, seen).is_none());
-            }
-            continue;
-        }
-        if line == "?" {
-            for (path, marks) in project(&entries) {
-                let g = group(&marks);
-                if g.touched {
-                    let read = if needs_bytes(&path, g) { "+" } else { "-" };
-                    println!("{} {}\t{}", read, labels(&marks), String::from_utf8(path).unwrap());
-                }
-            }
-            continue;
-        }
-        if line == "=" {
-            for (path, _, answer) in review(&entries, &observations) {
-                if let Answer::Untouched = answer {
-                    continue;
-                }
-                println!("{}\t{}", describe(answer), String::from_utf8(path).unwrap());
-            }
-            continue;
-        }
-        if line.split_once(' ').is_none() {
-            ownership(line.strip_prefix("@").unwrap());
-            continue;
-        }
-        let (left, right) = line.split_once(' ').unwrap();
-        if let Some((next, old)) = right.split_once(' ') {
-            let identity = match left {
-                "!=" => Some(true),
-                "!#" => Some(false),
-                "!?" => None,
-                _ => panic!("unknown identity"),
-            };
-            let order = compare(&version(next), &version(old));
-            println!("{:?}", classify(order, identity));
-            continue;
-        }
-        let order = compare(&version(left), &version(right));
-        println!("{}", match order { Less => -1, Equal => 0, Greater => 1 });
-    }
-}
-
-fn version(text: &str) -> Version {
-    let (epoch, rest) = text.split_once(':').unwrap_or(("0", text));
-    let (version, release) = match rest.rsplit_once('-') {
-        Some((value, release)) => (value, Some(part(release))),
-        None => (rest, None),
-    };
-    Version { epoch: part(epoch), version: part(version), release }
-}
-
-fn part(text: &str) -> Part {
-    let mut runs: Vec<Run> = Vec::new();
-    let mut gap = 0;
-
-    for &byte in text.as_bytes() {
-        if !byte.is_ascii_alphanumeric() {
-            gap += 1;
-            continue;
-        }
-
-        let numeric = byte.is_ascii_digit();
-        if gap != 0 || runs.last().map(|run| run.numeric) != Some(numeric) {
-            runs.push(Run { gap, numeric, significant: Vec::new() });
-            gap = 0;
-        }
-        let run = runs.last_mut().unwrap();
-        if byte != b'0' || !run.significant.is_empty() {
-            run.significant.push(byte);
+        assert!(!ended, "text after the end");
+        if line == "." {
+            ended = true;
+        } else if let Some(row) = line.strip_prefix('+') {
+            entries.push(entry(row));
+        } else {
+            let (path, found) = observation(line.strip_prefix(':').expect("unknown record"));
+            assert!(seen.insert(path, found).is_none(), "a path was observed twice");
         }
     }
+    assert!(ended, "the plan was cut short");
 
-    Part { runs, trailing: gap != 0 }
+    let mut out = BufWriter::new(std::io::stdout().lock());
+    for (path, _, answer) in review(&entries, &seen) {
+        if !matches!(answer, Answer::Untouched) {
+            writeln!(out, "{}\t{}", describe(answer), str::from_utf8(&path).unwrap()).unwrap();
+        }
+    }
+    writeln!(out, ".").unwrap();
+    out.flush().unwrap();
 }
 
-fn ownership(row: &str) {
-    let mut bytes = row.bytes();
-    let disk = match bytes.next().unwrap() {
-        b'-' => Disk::Missing,
-        b'f' => Disk::File,
-        b'd' => Disk::EmptyDirectory,
-        b'D' => Disk::NonemptyDirectory,
-        b'!' => Disk::Changed,
-        b'/' => Disk::Outside,
-        _ => panic!("unknown disk state"),
-    };
-    let claims: Vec<Claim> = bytes.map(|claim| match claim {
-        b'k' => Claim::KeepFile,
-        b'K' => Claim::KeepDirectory,
-        b'r' => Claim::RemoveFile,
-        b'R' => Claim::RemoveDirectory,
-        b'a' => Claim::AddFile,
-        b'A' => Claim::AddDirectory,
-        _ => panic!("unknown claim"),
-    }).collect();
-    println!("{:?}", check(&claims, disk));
+fn number(words: &mut std::str::Split<char>) -> usize {
+    words.next().unwrap().parse().unwrap()
+}
+
+fn flag(words: &mut std::str::Split<char>) -> bool {
+    match words.next().unwrap() {
+        "0" => false,
+        "1" => true,
+        _ => panic!("a flag is 0 or 1"),
+    }
 }
 
 fn entry(row: &str) -> Entry {
@@ -130,18 +61,18 @@ fn entry(row: &str) -> Entry {
         "k" => Role::Keep,
         "r" => Role::Retire,
         "a" => Role::Add,
-        _ => panic!("unknown package role"),
+        _ => panic!("unknown role"),
     };
     let item = Item {
-        owner: words.next().unwrap().parse().unwrap(),
-        step: words.next().unwrap().parse().unwrap(),
-        backup: words.next().unwrap() == "1",
-        digest: words.next().unwrap().parse().unwrap(),
+        owner: number(&mut words),
+        step: number(&mut words),
+        backup: flag(&mut words),
+        digest: number(&mut words),
     };
-    let directory = words.next().unwrap() == "1";
-    let hold = words.next().unwrap() == "1";
+    assert!(item.owner > 0, "0 stands for no owner");
+    let claim = Claim { role, item, directory: flag(&mut words), hold: flag(&mut words) };
     assert!(words.next().is_none());
-    Entry { path: path.as_bytes().to_vec(), claim: Owner { role, item, directory, hold } }
+    Entry { path: path.as_bytes().to_vec(), claim }
 }
 
 fn observation(row: &str) -> (Vec<u8>, Seen) {
@@ -152,58 +83,34 @@ fn observation(row: &str) -> (Vec<u8>, Seen) {
         "f" => Disk::File,
         "d" => Disk::EmptyDirectory,
         "D" => Disk::NonemptyDirectory,
-        "/" => Disk::Outside,
-        _ => panic!("unknown disk state"),
+        _ => panic!("unknown kind"),
     };
     let digest = match words.next().unwrap() {
         "?" => None,
         value => Some(value.parse().unwrap()),
     };
-    let skip = words.next().unwrap() == "1";
+    let skip = flag(&mut words);
     assert!(words.next().is_none());
     (path.as_bytes().to_vec(), Seen { disk, digest, skip })
 }
 
-fn labels(marks: &[Mark]) -> String {
-    let mut names = String::new();
-    for mark in marks {
-        let label = match (mark.claim.role, mark.kind) {
-            (Role::Keep, Kind::Leaf) => 'k',
-            (Role::Retire, Kind::Leaf) => 'r',
-            (Role::Add, Kind::Leaf) => 'a',
-            (Role::Keep, Kind::Directory) => 'K',
-            (Role::Retire, Kind::Directory) => 'R',
-            (Role::Add, Kind::Directory) => 'A',
-            (_, Kind::Pending) => 'p',
-            (_, Kind::Saved) => 's',
-            (_, Kind::Rotated) => 't',
-        };
-        names.push(label);
-        names.push_str(&mark.claim.item.owner.to_string());
-        if mark.claim.item.backup {
-            names.push('*');
-        }
-        names.push(' ');
-    }
-    names
-}
-
 fn describe(answer: Answer) -> String {
     match answer {
-        Answer::Untouched => panic!("inactive path"),
+        Answer::Untouched => unreachable!(),
         Answer::Unobserved => "Unobserved".to_string(),
-        Answer::Conflict(v) => format!("{:?}", v),
+        Answer::Conflict(verdict) => format!("{verdict:?}"),
         Answer::DirectoryTransfer => "DirectoryTransfer".to_string(),
         Answer::Overlap => "Overlap".to_string(),
         Answer::OwnershipOnly => "OwnershipOnly".to_string(),
         Answer::Unknown => "Unknown".to_string(),
-        Answer::Decided(a, b, c) => {
-            let d = c.before;
-            let f = c.after;
-            format!("Files {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
-                a.owner, a.digest, b.owner, b.digest, d.active, d.pending, d.saved,
-                f.active, f.pending, f.saved, f.rotated, c.active_lost as u8,
-                c.pending_lost as u8, c.saved_lost as u8)
+        Answer::Decided(old, new, change) => {
+            let (d, f) = (change.before, change.after);
+            format!(
+                "Files {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
+                old.owner, old.digest, new.owner, new.digest,
+                d.active, d.pending, d.saved, f.active, f.pending, f.saved, f.rotated,
+                change.active_lost as u8, change.pending_lost as u8, change.saved_lost as u8,
+            )
         }
     }
 }

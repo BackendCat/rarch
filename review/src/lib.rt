@@ -87,13 +87,6 @@ fn eligible(g: Group, verdict: Verdict) -> bool
     }
 }
 
-pub fn needs_bytes(path: &[u8], g: Group) -> bool
-    ensures { result ≡ specs.needs_bytes path.now g }
-{
-    g.auxiliary || g.hold || g.old.backup || g.incoming.backup
-        || path.starts_with(b"etc/") || path.ends_with(b".pacnew") || path.ends_with(b".pacsave")
-}
-
 fn resolve(index: &Index, path: &Vec<u8>, obs: &Observations, g: Group, d: Seen, v: Verdict) -> Answer
     ensures { result ≡ specs.resolve index.now path.now obs.now g d v }
 {
@@ -109,7 +102,7 @@ fn resolve(index: &Index, path: &Vec<u8>, obs: &Observations, g: Group, d: Seen,
     if g.directory > 0 && g.incoming.owner > 0 && g.directory != g.incoming.owner {
         return Answer::DirectoryTransfer;
     }
-    if !needs_bytes(path, g) || (g.old.owner == 0 && g.incoming.owner == 0) {
+    if g.old.owner == 0 && g.incoming.owner == 0 {
         return Answer::OwnershipOnly;
     }
 

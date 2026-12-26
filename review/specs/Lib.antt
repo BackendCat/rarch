@@ -9,7 +9,6 @@ from Rattle.files.types use Family, Item, Change
 from Rattle.files.specs use judge
 from Rattle.owners.types use Claim, Disk, Verdict
 from Rattle.owners.types.Disk use Missing, File, EmptyDirectory
-from Rattle.core.specs.Sequences.Search use starts_with, ends_with
 from Rattle.owners.types.Claim use KeepFile, KeepDirectory, AddFile, AddDirectory, RemoveFile, RemoveDirectory
 from Rattle.owners.types.Verdict use Clear, Unowned
 from Rattle.owners.specs use check
@@ -107,11 +106,6 @@ eligible _ Clear = true
 eligible g Unowned = g.incoming.backup && eqb g.old.owner 0
 eligible _ _ = false
 
-abbrev pub needs_bytes : Path → Group → Bool
-needs_bytes path g = g.auxiliary || g.hold || g.old.backup || g.incoming.backup
-  || starts_with eqb path [ 101, 116, 99, 47 ]
-  || ends_with eqb path (pending []) || ends_with eqb path (saved [])
-
 abbrev pub directory_at_file : Verdict → Disk → Bool
 directory_at_file Unowned EmptyDirectory = true
 directory_at_file _ _ = false
@@ -127,7 +121,7 @@ resolve index path obs g d v =
   (cond ((g.auxiliary && g.direct) || g.repeated || (ltb 0 g.kept.owner && ltb 0 g.old.owner)) Overlap
   (cond (ltb 0 g.directory && ltb 0 g.incoming.owner && not (eqb g.directory g.incoming.owner))
     DirectoryTransfer
-  (cond (not (needs_bytes path g) || (eqb g.old.owner 0 && eqb g.incoming.owner 0)) OwnershipOnly
+  (cond (eqb g.old.owner 0 && eqb g.incoming.owner 0) OwnershipOnly
   (cond (g.old.backup && not (vacant_rotation
      (bytes (evidence obs (rotated path))) (at_side index (rotated path)))) Unknown
     (answer g.old g.incoming

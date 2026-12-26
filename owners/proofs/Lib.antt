@@ -4,7 +4,7 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 from Rattle.owners.types use Claim, Disk
 from Rattle.owners.types.Claim use KeepFile, KeepDirectory, RemoveFile, RemoveDirectory, AddFile, AddDirectory
-from Rattle.owners.types.Disk use Missing, File, EmptyDirectory, NonemptyDirectory, Changed, Outside
+from Rattle.owners.types.Disk use Missing, File, EmptyDirectory, NonemptyDirectory
 from Rattle.owners.types.Verdict use Clear
 from Rattle.owners.specs use check, decide, Safe, count, tag
 from RattleGenerated.Prelude use List, [], ◌++◌, cond, eqb, refl, ℕ, ◌+◌, ◌∷◌, ◌≡◌
@@ -15,17 +15,13 @@ from std.Path use ap, sym, ◌∙◌
 
 pub sound : (disk : Disk) (k a r d c z : ℕ) → decide disk k a r d c z ≡ Clear → Safe disk k a r d c z
 sound Missing k a r d c z ok = (grind, λ h. grind, tt)
-sound Outside k a r d c z ok = absurd (grind ok)
 sound File k a r d c z ok = (grind, λ h. grind, λ h. grind)
-sound Changed k a r d c z ok = (grind, λ h. grind, grind)
 sound EmptyDirectory k a r d c z ok = (grind, λ h. grind, λ h. grind)
 sound NonemptyDirectory k a r d c z ok = (grind, λ h. grind, grind)
 
 pub complete : (disk : Disk) (k a r d c z : ℕ) → Safe disk k a r d c z → decide disk k a r d c z ≡ Clear
 complete Missing k a r d c z safe = grind (safe.0, safe.1)
-complete Outside k a r d c z safe = absurd safe.2
 complete File k a r d c z safe = grind (safe.0, safe.1, safe.2)
-complete Changed k a r d c z safe = grind (safe.0, safe.1, safe.2)
 complete EmptyDirectory k a r d c z safe = grind (safe.0, safe.1, safe.2)
 complete NonemptyDirectory k a r d c z safe = grind (safe.0, safe.1, safe.2)
 

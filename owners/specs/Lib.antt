@@ -2,8 +2,8 @@ from RattleGenerated.Prelude use
   Bool, List, [], cond, eqb, false, ltb, true, ℕ, ◌&&◌, ◌||◌, ◌+◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌<◌, ⊤
 from Rattle.owners.types use Claim, Disk, Verdict
 from Rattle.owners.types.Claim use KeepFile, KeepDirectory, RemoveFile, RemoveDirectory, AddFile, AddDirectory
-from Rattle.owners.types.Disk use Missing, File, EmptyDirectory, NonemptyDirectory, Changed, Outside
-from Rattle.owners.types.Verdict use Clear, TwoOwners, FileAndDirectory, Unowned, Configuration, Escape
+from Rattle.owners.types.Disk use Missing, File, EmptyDirectory, NonemptyDirectory
+from Rattle.owners.types.Verdict use Clear, TwoOwners, FileAndDirectory, Unowned
 
 abbrev pub tag : Claim → ℕ
 tag KeepFile = 0
@@ -21,14 +21,11 @@ count k (x ∷ xs) = cond (eqb (tag x) (tag k)) 1 0 + count k xs
 -- corresponding directories. A nonempty directory protects its children.
 abbrev pub on_disk : Disk → ℕ → ℕ → ℕ → ℕ → Verdict
 on_disk Missing _ _ _ _ = Clear
-on_disk Outside _ _ _ _ = Escape
-on_disk Changed a r c z = cond (ltb 0 (a + r + c + z)) Configuration Clear
 on_disk File a r c z = cond (eqb r 0 && ltb 0 (a + c + z)) Unowned Clear
 on_disk EmptyDirectory a r _ z = cond (eqb z 0 && ltb 0 (a + r)) Unowned Clear
 on_disk NonemptyDirectory a r _ _ = cond (ltb 0 (a + r)) FileAndDirectory Clear
 
 abbrev pub decide : Disk → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → Verdict
-decide Outside _ _ _ _ _ _ = Escape
 decide disk k a r d c z =
   cond (ltb 1 (k + a)) TwoOwners
     (cond (ltb 0 (k + a) && ltb 0 (d + c)) FileAndDirectory (on_disk disk a r c z))
@@ -39,8 +36,6 @@ check xs disk = decide disk (count KeepFile xs) (count AddFile xs) (count Remove
 
 abbrev pub Protected : Disk → ℕ → ℕ → ℕ → ℕ → Type 0
 Protected Missing _ _ _ _ = ⊤
-Protected Outside _ _ _ _ = ⊥
-Protected Changed a r c z = a + r + c + z ≡ 0
 Protected File a r c z = 0 < a + c + z → 0 < r
 Protected EmptyDirectory a r _ z = 0 < a + r → 0 < z
 Protected NonemptyDirectory a r _ _ = a + r ≡ 0

@@ -38,6 +38,13 @@ judged a b p (Some d) c ok =
   let h = accurate a b d (finish a b p d) in
   rw same (refl, refl, h.0, h.1, h.2)
 
+-- What holds without a look at the disk. A file that the same package marks
+-- as a backup before and after the upgrade keeps an edit in place.
+pub backup_stays : (a b : Item) (p : Policy) (d : Family)
+  → a.owner ≡ b.owner → a.backup ≡ true → b.backup ≡ true
+  → lost d.active a b (finish a b p d) ≡ false
+backup_stays a b p d same old new = grind (same, old, new)
+
 abbrev pub SameDefaults : Family → Family → Type 0
 SameDefaults x y = (x.pending_default ≡ y.pending_default) × (x.saved_default ≡ y.saved_default)
 
