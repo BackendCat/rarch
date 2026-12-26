@@ -5,7 +5,9 @@
 - Run `rarch --strict` to get status 2 for files behind folder permissions,
   denied reads, package install scripts, reported pacman plan warnings or a
   pacman version outside 7.1. The report still lists known losses.
-  Without the option, statuses and output are unchanged.
+  Without the option, statuses and standard output are unchanged.
+- When a read is denied and rarch uses only size and date, it now reports
+  the number of such files on standard error in both modes.
 
 ## 0.2.1 - 2026-12-26
 

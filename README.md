@@ -13,6 +13,8 @@ For scripts, [`rarch --strict`](#stopping-an-upgrade) also returns 2 when a warn
 
 ## Example
 
+If rarch cannot read a file and uses only size and date, it reports the count on standard error. Check the contents separately and use `rarch --strict` to get status 2 in this case.
+
 ```console
 $ rarch
 194 packages to upgrade. They touch 8 of your edits: 3 lost, 2 put out of use, 2 to merge, 1 unchanged.
@@ -137,7 +139,7 @@ A small program decides the outcome for each file. It is written in [Rattle](htt
 - Install scripts and hooks can change files too. rarch doesn't foresee that.
 - Outside `/etc`, rarch can skip reading a file with the package's size and modification time. Even `--strict` can miss such an edit. In `/etc` it checks readable regular files by content.
 - Changed modes and owners aren't reported, only contents and links.
-- A file that only root can read counts as edited if its size or date changed. Otherwise the default preview can miss the edit without a warning. In a folder only root can open, pacman may overwrite a pending `.pacnew` without rarch listing it.
+- A file that only root can read counts as edited if its size or date changed. Otherwise rarch can miss the edit. In a folder only root can open, pacman may overwrite a pending `.pacnew` without rarch listing it.
 - rarch trusts the package lists. It does not check package signatures or read through each archive to check for damage.
 - rarch was tested with pacman 7.1. It warns about other major or minor versions and can still return 0 without `--strict`.
 

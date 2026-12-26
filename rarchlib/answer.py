@@ -111,8 +111,10 @@ def tell(root, change, report, disk, troubles, notes, everything, received, seco
         else:
             print(f"{hidden} files are in folders that only root can open. An edit there stays, but a .pacnew that you "
                   "changed would be replaced.", file=sys.stderr)
-    if strict and disk.unreadable:
-        print(f"Files rarch could not read: {disk.unreadable}. Size and date alone can miss an edit.", file=sys.stderr)
+    if disk.unreadable:
+        noun = "file" if disk.unreadable == 1 else "files"
+        print(f"rarch could not read {disk.unreadable} {noun} and used only size and date. "
+              "Check the contents separately. Use --strict for status 2.", file=sys.stderr)
     for note in notes:
         print(f"pacman: {note}", file=sys.stderr)
     for trouble in troubles[:SHOWN]:

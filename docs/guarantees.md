@@ -85,7 +85,7 @@ pacman alone wrote them. See `upgrade.py: test_untouched_default_outlives_two_pa
 - **What install scripts and hooks do.** Read `/usr/share/libalpm/hooks` and the package's `.INSTALL` if it matters.
 - **Modes, owners, access lists.** pacman sets them as the package has them. Not reported.
 - **An edit in `/usr` with the old size and date**, as after `touch -r`.
-- **The contents of an unreadable file.** Even in `/etc`, the default preview can silently miss an edit with the old size and date. `--strict` flags denied reads.
+- **The contents of an unreadable file.** Even in `/etc`, rarch can miss an edit with the old size and date. In this source tree it counts denied reads on standard error even without `--strict`.
 - **A `.pacnew` in a folder that only root can open.** rarch says how many files are in such folders.
 - **What the merge should be.** Use `pacdiff`.
 - **Edits of files that no package owns.** pacman leaves them alone, or refuses.

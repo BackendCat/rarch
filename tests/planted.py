@@ -32,6 +32,8 @@ TESTS = [
      "upgrade.Edits.test_folder_that_only_root_can_open"),
     ("strict reaches the report", "rarchlib/command.py", "strict=args.strict", "strict=False",
      "upgrade.Edits.test_script"),
+    ("a denied read warns by default", "rarchlib/answer.py", "if disk.unreadable:", "if strict and disk.unreadable:",
+     "upgrade.Edits.test_only_root_can_read"),
     ("matching metadata can hide a denied read", "rarchlib/disk.py", "self.unreadable += 1", "self.unreadable += int(not untouched)",
      "upgrade.Edits.test_strict_unreadable_file"),
     ("NO_COLOR also hides progress", "rarchlib/progress.py", '"NO_COLOR" not in os.environ', "True", "progress.Terminal.test_quiet"),

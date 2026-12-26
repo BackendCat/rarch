@@ -149,6 +149,9 @@ class Edits(System):
         self.assertIn("etc/y  one 2-1 replaces it (only root can read it", reply.stdout)
         self.assertIn(" && sudo cp -a ", reply.stdout)
         self.assertNotIn("etc/z", reply.stdout)
+        self.assertEqual(reply.stderr.count("could not read"), 1)
+        self.assertIn("could not read 3 files", reply.stderr)
+        self.assertNotIn("etc/", reply.stderr)
         self.assertEqual((self.root / "etc/x").stat(), before)
 
     def test_strict_unreadable_file(self):
@@ -165,7 +168,9 @@ class Edits(System):
                 self.assertEqual(reply.returncode, expected, reply.stderr)
                 self.assertEqual("lost    " in reply.stdout, date != TIME)
                 self.assertNotIn("etc/x", reply.stderr)
-                self.assertEqual("could not read" in reply.stderr, bool(flags))
+                self.assertIn("could not read 1 file", reply.stderr)
+                self.assertIn("size and date", reply.stderr)
+                self.assertIn("--strict", reply.stderr)
 
     def test_folder_that_only_root_can_open(self):
         self.install(files={"etc/x": "old", "etc/shut/kept": "old"}, extra="backup = etc/shut/kept\n")
