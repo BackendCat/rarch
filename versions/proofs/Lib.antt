@@ -4,10 +4,10 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 
 from Rattle.core.specs.Lemmas.Traits.CmpLists use list_cmp_itself, same_if_list_cmp
-from Rattle.core.specs.Traits.Cmp use Equal, list_cmp, nat_cmp
+from Rattle.core.specs.Traits.Cmp use Equal, Less, list_cmp, nat_cmp
 from Rattle.versions.specs use run, runs, part, release, compare
 from Rattle.versions.types use Part, Run, Version
-from RattleGenerated.Prelude use Bool, List, Option, Some, None, [], refl, ◌∷◌, ◌≡◌, ⊤
+from RattleGenerated.Prelude use true, false, ℕ, Bool, List, Option, Some, None, [], refl, ◌∷◌, ◌≡◌, ⊤
 
 run_equal : (x y : Run) → run x y ≡ Equal → x ≡ y
 run_equal x y eq =
@@ -61,3 +61,26 @@ equal_parts x y eq =
 pub equal_versions : (x y : Version) → Tie x y → compare x y ≡ Equal
 equal_versions x y tie = grind (tie.0, tie.1, runs_self x.epoch.runs x.epoch.trailing,
   runs_self x.version.runs x.version.trailing, matches x.release y.release tie.2)
+
+-- A strict cycle persists with a fixed epoch and release.
+
+abbrev digit : ℕ → Run
+digit gap = record { gap = gap; numeric = true; significant = [ 49 ] }
+
+abbrev full : List Run → Bool → Version
+full xs trailing = record {
+  epoch = record {
+    runs = [ record { gap = 0; numeric = true; significant = [] } ];
+    trailing = false;
+  };
+  version = record { runs = xs; trailing = trailing };
+  release = Some (record { runs = [ digit 0 ]; trailing = false });
+}
+
+-- 1.-1, 1.1-1 and 1..a-1.
+pub strict_cycle : (a : Version) × (b : Version) × (c : Version) × (compare a b ≡ Less) × (compare b c ≡ Less) × (compare c a ≡ Less)
+strict_cycle =
+  (full [ digit 0 ] true,
+   full [ digit 0, digit 1 ] false,
+   full [ digit 0, record { gap = 2; numeric = false; significant = [ 97 ] } ] false,
+   refl, refl, refl)
