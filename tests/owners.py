@@ -54,6 +54,13 @@ class Owners(TestCase):
                 if key.endswith((".pacsave", ".pacnew")):
                     self.assertEqual(missing["etc/d/file"], "Unknown")
 
+    def test_ambiguous_retirement(self):
+        for installed in permutations((package("a", "etc/x"), package("b", "etc/x"))):
+            for removed in ({"a"}, {"a", "b"}):
+                plan = project(Change(installed, frozenset(removed), ()))
+                disk = {key: Observation("-", "") for key in plan.rows}
+                self.assertEqual(review(plan, disk)["etc/x"], "Overlap")
+
     def test_no_unchecked_etc_or_held_file(self):
         for path in ("etc/x", "opt/a.pacsave", "opt/a.pacnew", "opt/held"):
             p = Package("zz", "1-1", (path,), hashes={path: "default"})

@@ -8,7 +8,7 @@ from Rattle.paths.types.Kind use Leaf, Directory, Pending, Saved
 from Rattle.files.types use Family, Item, Change
 from Rattle.files.specs use judge
 from Rattle.owners.types use Claim, Disk, Verdict
-from Rattle.owners.types.Disk use Missing, File
+from Rattle.owners.types.Disk use Missing, File, EmptyDirectory
 from Rattle.core.specs.Sequences.Search use starts_with, ends_with
 from Rattle.owners.types.Claim use KeepFile, KeepDirectory, AddFile, AddDirectory, RemoveFile, RemoveDirectory
 from Rattle.owners.types.Verdict use Clear, Unowned
@@ -25,11 +25,14 @@ vacant = record { owner = 0; digest = 0; step = 0; backup = false }
 abbrev pub empty : Group
 empty = record {
   old = vacant; incoming = vacant; touched = false; directory = 0;
-  hold = false; sides = false; auxiliary = false; direct = false;
+  hold = false; sides = false; auxiliary = false; direct = false; kept = false; repeated = false;
 }
 
 abbrev pub account : Group → Role → Kind → Item → Group
-account g Retire Leaf it = record g { old = it; direct = true }
+account g Keep Leaf _ = record g { kept = true }
+account g Retire Leaf it = record g {
+  old = it; direct = true; repeated = g.repeated || ltb 0 g.old.owner
+}
 account g Add Leaf it = record g { incoming = it; direct = true }
 account g Retire Directory it = record g { directory = it.owner; direct = true }
 account g Add Directory _ = record g { direct = true }
@@ -98,15 +101,20 @@ needs_bytes path g = g.auxiliary || g.hold || g.old.backup || g.incoming.backup
   || starts_with eqb path [ 101, 116, 99, 47 ]
   || ends_with eqb path (pending []) || ends_with eqb path (saved [])
 
+abbrev pub directory_at_file : Verdict → Disk → Bool
+directory_at_file Unowned EmptyDirectory = true
+directory_at_file _ _ = false
+
 abbrev pub resolve : Path → Observations → Group → Seen → Verdict → Answer
 resolve path obs g d v =
-  cond (not (eligible g v)) (Conflict v)
-  (cond (g.auxiliary && g.direct) Overlap
+  cond (directory_at_file v d.disk) Unknown
+  (cond (not (eligible g v)) (Conflict v)
+  (cond ((g.auxiliary && g.direct) || g.repeated || (g.kept && ltb 0 g.old.owner)) Overlap
   (cond (ltb 0 g.directory && ltb 0 g.incoming.owner && not (eqb g.directory g.incoming.owner))
     DirectoryTransfer
   (cond (not (needs_bytes path g) || (eqb g.old.owner 0 && eqb g.incoming.owner 0)) OwnershipOnly
     (answer g.old g.incoming
-      (judge g.old g.incoming (record { hold = g.hold; skip = d.skip }) (observed path obs g d))))))
+      (judge g.old g.incoming (record { hold = g.hold; skip = d.skip }) (observed path obs g d)))))))
 
 abbrev pub inspect : Path → Observations → Group → List Claim → Option Seen → Answer
 inspect _ _ _ _ None = Unobserved

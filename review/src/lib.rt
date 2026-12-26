@@ -37,6 +37,8 @@ pub struct Group {
     pub sides: bool,
     pub auxiliary: bool,
     pub direct: bool,
+    pub kept: bool,
+    pub repeated: bool,
 }
 
 pub fn review(entries: &[Entry], obs: &Observations) -> Vec<(Vec<u8>, Vec<Mark>, Answer)>
@@ -96,10 +98,13 @@ pub fn needs_bytes(path: &[u8], g: Group) -> bool
 fn resolve(path: &Vec<u8>, obs: &Observations, g: Group, d: Seen, v: Verdict) -> Answer
     ensures { result ≡ specs.resolve path.now obs.now g d v }
 {
+    if let (Verdict::Unowned, Disk::EmptyDirectory) = (v, d.disk) {
+        return Answer::Unknown;
+    }
     if !eligible(g, v) {
         return Answer::Conflict(v);
     }
-    if g.auxiliary && g.direct {
+    if (g.auxiliary && g.direct) || g.repeated || (g.kept && g.old.owner > 0) {
         return Answer::Overlap;
     }
     if g.directory > 0 && g.incoming.owner > 0 && g.directory != g.incoming.owner {
@@ -154,7 +159,10 @@ fn account(g: Group, role: Role, kind: Kind, it: Item) -> Group
     ensures { result ≡ specs.account g role kind it }
 {
     match (role, kind) {
-        (Role::Retire, Kind::Leaf) => Group { old: it, direct: true, ..g },
+        (Role::Keep, Kind::Leaf) => Group { kept: true, ..g },
+        (Role::Retire, Kind::Leaf) => Group {
+            old: it, direct: true, repeated: g.repeated || g.old.owner > 0, ..g
+        },
         (Role::Add, Kind::Leaf) => Group { incoming: it, direct: true, ..g },
         (Role::Retire, Kind::Directory) => Group { directory: it.owner, direct: true, ..g },
         (Role::Add, Kind::Directory) => Group { direct: true, ..g },
@@ -186,7 +194,7 @@ pub fn group(marks: &[Mark]) -> Group
     let vacant = Item { owner: 0, step: 0, backup: false, digest: 0 };
     let mut g = Group {
         old: vacant, incoming: vacant, directory: 0, touched: false,
-        hold: false, sides: false, auxiliary: false, direct: false,
+        hold: false, sides: false, auxiliary: false, direct: false, kept: false, repeated: false,
     };
     for &mark in marks {
         g = step(g, mark);

@@ -76,3 +76,30 @@ defaults, missing, old, new and edited bytes, pending and saved files,
 and both handoff orders. Each transaction has many independent names.
 A failed comparison reports its inputs, expected bytes and actual bytes.
 Conflicts need isolated transactions because they can abort the batch.
+
+## Where a row stops
+
+The input "not a file" does not determine a result. With B and C true,
+distinct O and N, no policy match and no side files, these are separate
+observations. The checker does not follow links to decide between them.
+
+| Object at the active name | Observed active name | Observed P |
+| --- | --- | --- |
+| Symlink to O | N, a regular file | absent |
+| Symlink to edited contents | original link | N |
+| Dangling symlink | original link | N |
+| Empty directory | transaction aborted, directory remained | absent |
+
+A directory at P was itself replaced with N when D was edited. A
+non-regular object, hard link, unavailable digest needed for comparison,
+or overlapping direct writes gets no byte prediction. A known structural
+conflict can separately stop review. An omitted observation at a touched
+key gets Unobserved. Its family cannot be certified.
+
+Run `PYTHONPATH=cli fakeroot python3 tests/objects.py` for the five
+object examples and 48 isolated unowned plain refusals. See
+`tests/upgrade.py` for ownership of a side path, ordered patterns,
+removals, stale repositories, partial results and directory transfers.
+The tables assume ordinary writable directories, no other transaction,
+and successful renames. The counted contents are D, P and S, including
+S moved to .pacsave.1. Older numbered saves are outside this count.
