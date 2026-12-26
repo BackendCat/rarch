@@ -89,8 +89,8 @@ def tell(root, change, report, disk, troubles, notes, everything, received, seco
 
     # Counts only. Do not copy private paths into a separate stderr log.
     if report.unlisted:
-        edits = "edit" if report.unlisted == 1 else "edits"
-        print(f"No new .pacnew for {report.unlisted} lost {edits} outside the incoming backup list.", file=sys.stderr)
+        edits, them = ("edit", "the file") if report.unlisted == 1 else ("edits", "these files")
+        print(f"No new .pacnew for {report.unlisted} lost {edits}: the new package doesn't list {them} as a backup.", file=sys.stderr)
     if report.pending_loss:
         print("Check a lost .pacnew before upgrading. Its contents differ from known defaults. "
               "It could hold an older default or an unfinished merge.",

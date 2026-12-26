@@ -194,7 +194,7 @@ class Beside(System):
         package = self.new("widget-git")
         self.assertEqual([line[:2] for line in self.rarch(1, self.base / "repo")], [("lost", "etc/x")])
         self.assertIn("No new .pacnew", self.errors)
-        self.assertIn("backup list", self.errors)
+        self.assertIn("list the file as a backup", self.errors)
         pacman(self.base, "-U", package)
         self.assertEqual((self.root / "etc/x").read_text(), "new")
         self.assertFalse((self.root / "etc/x.pacnew").exists())
@@ -567,7 +567,7 @@ class Plan(System):
             process.communicate(timeout=30)
             self.assertEqual(list(scratch.iterdir()), [], (number, wait))
             # It can be ready before the signal, or already on its way out of Python.
-            self.assertIn(process.returncode, (2, 0, -number) if wait else (2,))
+            self.assertIn(process.returncode, (0, -number) if wait else (-number,))
         self.assertEqual(self.children(str(scratch)), {})
 
     def test_nothing_is_left_behind_while_pacman_works(self):
@@ -596,7 +596,29 @@ exec {shutil.which("pacman")} "$@"
             for each in left:
                 os.kill(each, signal.SIGKILL)
             self.assertTrue(b"faked" in before and b"sleep" in before, before)
-            self.assertEqual((process.returncode, left, list(scratch.iterdir())), (2, {}, []), number)
+            self.assertEqual((process.returncode, left, list(scratch.iterdir())), (-number, {}, []), number)
+
+    def test_interrupt_ends_the_loop_of_a_script(self):
+        """Ctrl-C reaches the shell and rarch. The shell goes on with its loop unless rarch ends by the signal."""
+        ready, turns, tool = (self.base.parent / name for name in ("ready", "turns", "bin/pacman-conf"))
+        tool.parent.mkdir()
+        tool.write_text(f"#!/bin/sh\ntouch '{ready}'\nexec sleep 600\n")
+        tool.chmod(0o755)
+        loop = 'for _ in 1 2; do echo turn >> "$1"; "$2" --config "$3"; done'
+        env = dict(os.environ, PATH=f"{tool.parent}:{os.environ['PATH']}")
+        with subprocess.Popen(["bash", "-c", loop, "bash", turns, RARCH, self.config], env=env, stderr=subprocess.DEVNULL,
+                              start_new_session=True) as shell:
+            while not ready.exists():
+                self.assertIsNone(shell.poll())
+                time.sleep(0.01)
+            ready.unlink()
+            os.killpg(shell.pid, signal.SIGINT)
+            try:
+                shell.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                os.killpg(shell.pid, signal.SIGKILL)
+        self.assertEqual(turns.read_text(), "turn\n")
+        self.assertEqual(shell.returncode, -signal.SIGINT)
 
     def children(self, scratch):
         """Processes that know the temporary folder, by number."""

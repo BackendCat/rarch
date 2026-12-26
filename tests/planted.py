@@ -71,6 +71,8 @@ TESTS = [
      "upgrade.Beside.test_unrelated_pending_file"),
     ("explain fresh merges too", "rarchlib/answer.py", 'if report.pending or lines["merge"]:', 'if report.pending:',
      "upgrade.Edits.test_backup"),
+    ("end by the signal after the cleanup", "rarchlib/children.py", "os.kill(os.getpid(), number)", "raise SystemExit(2)",
+     "upgrade.Plan.test_interrupt_ends_the_loop_of_a_script"),
 ]
 
 

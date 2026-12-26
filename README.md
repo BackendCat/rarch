@@ -84,6 +84,8 @@ preview covers only files touched by the selected packages.
 | 1 | Something is |
 | 2 | No answer, or not a complete one. Standard error says what wasn't checked |
 
+After Ctrl-C rarch ends by the signal, which a shell shows as 130.
+
 So `rarch && sudo pacman -Syu` stops when there is something to read.
 
 `rarch FOLDER` asks about the package files in a folder instead, such as those from the AUR. `--root`, `--dbpath`, `--cachedir` and `--config` are those of pacman.

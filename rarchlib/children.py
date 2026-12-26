@@ -6,7 +6,6 @@ import ctypes
 import os
 import signal
 import subprocess
-import sys
 import time
 
 ENV = dict(os.environ, LC_ALL="C.UTF-8")
@@ -14,10 +13,14 @@ PR_SET_CHILD_SUBREAPER = 36
 SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
 
-def leave(*_):
-    for number in SIGNALS:
-        signal.signal(number, signal.SIG_IGN)  # A second ^C must not stop the cleanup.
-    sys.exit(2)
+class Stopped(BaseException):
+    """A signal asks us to end. Not an Exception, so nobody on the way takes it for a trouble of their own."""
+
+
+def leave(number, _):
+    for each in SIGNALS:
+        signal.signal(each, signal.SIG_IGN)  # A second ^C must not stop the cleanup.
+    raise Stopped(number)
 
 
 @contextmanager
@@ -28,13 +31,20 @@ def temporary_folder():
     signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
     for number in SIGNALS:
         signal.signal(number, leave)
-    with TemporaryDirectory(prefix="rarch-") as folder:
-        try:
-            signal.pthread_sigmask(signal.SIG_UNBLOCK, SIGNALS)
-            yield Path(folder)
-        finally:
-            signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
-            stop_all()
+    try:
+        with TemporaryDirectory(prefix="rarch-") as folder:
+            try:
+                signal.pthread_sigmask(signal.SIG_UNBLOCK, SIGNALS)
+                yield Path(folder)
+            finally:
+                signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
+                stop_all()
+    except Stopped as stopped:
+        # A shell ends its loop only if the program ends by the signal. After an exit status it goes on.
+        number, = stopped.args
+        signal.signal(number, signal.SIG_DFL)
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, SIGNALS)
+        os.kill(os.getpid(), number)
 
 
 def stop_all():

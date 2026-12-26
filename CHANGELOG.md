@@ -6,8 +6,10 @@
   also distinguishes an existing matching default from a new merge and
   explains why to check a pending file before losing it.
 - These notes go to standard error. Verdict lines and exit statuses
-  stay the same. Only the copy command for overlapping paths changes
-  on standard output.
+  stay the same.
+- After Ctrl-C, `kill` or a closed terminal rarch cleans up and then ends by that signal, not with status 2. So a script or a loop
+  that runs it stops as well.
+- If the answer can't be written, for example on a full disk, the status is 2 and standard error says why.
 
 ## 0.1.1 - 2026-12-26
 

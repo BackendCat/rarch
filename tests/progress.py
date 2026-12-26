@@ -106,7 +106,7 @@ class Terminal(System):
                 time.sleep(0.01)
             process.send_signal(signal.SIGINT)
             process.communicate(timeout=5)
-            self.assertEqual(process.returncode, 2)
+            self.assertEqual(process.returncode, -signal.SIGINT)
         self.assertEqual(list(scratch.iterdir()), [])
         self.assertTrue(self.output().endswith(CLEAR.encode()))
         children = ready.read_text().split()
