@@ -64,9 +64,20 @@ So `rarch && sudo pacman -Syu` stops when there is something to read.
 ## What it reads, fetches and leaves
 
 - It reads pacman's lists and the files that the upgrade touches. Nothing about them leaves the computer.
-- From the servers in your `pacman.conf` it fetches newer package lists, and the start of each package, where its file list stands. 194 packages took **12 to 38 s and 15 MB**.
-- A terminal on standard error shows the step, counts and bytes. After ten seconds without data it names the server. Set `NO_COLOR` or `TERM=dumb` to hide the line.
-- It works in a folder in `/tmp` and deletes it, also after Ctrl-C, but not after `kill -9`.
+- It asks the servers in `pacman.conf` for newer package lists. For each package it tries the local caches, then fetches the first 64 KiB from a server and continues only if needed.
+- A terminal on standard error shows the step, counts and bytes. After ten seconds without data it names the server. During pacman's refresh it can name only the first configured mirror. Set `NO_COLOR` or `TERM=dumb` to hide the line.
+- It keeps a temporary index in `$TMPDIR` (usually `/tmp`) and removes its folder, also after Ctrl-C, but not after `kill -9`.
+
+### Time and memory
+
+| Made-up system | Installed | Upgrades | Time | Peak resident memory |
+|---|---:|---:|---:|---:|
+| Typical | 1,000 | 194 | 1.9 s | 67 MB |
+| Old, with large file lists | 2,500 | 900 | 11.2 s | 109 MB |
+
+[These tests](tests/scale.py) start with the upgrade already planned and the lists on disk. The files share inodes. Times are medians of three runs on one machine. Memory is the highest sampled sum for rarch and its children. The large run also used about 82 MB for the index. A memory-backed `/tmp` uses RAM for that too.
+
+Allow extra time for pacman and the network. An earlier run of the June to December example, including downloads, took 12 to 38 s and fetched 15 MB of package heads.
 
 ## Guarantees
 

@@ -32,6 +32,25 @@ python3 tests/planted.py  # plants faults that the proofs or the tests have to f
 - `real.py` does so with 32 real packages and twenty usual sets of edits.
 - `live.sh` installs a whole system with scripts and hooks. Its answer is the example of the README.
 
+## Measuring a change
+
+Use separate empty directories. Reuse each for later runs on the same files.
+
+```sh
+python3 tests/scale.py FOLDER/typical typical
+python3 tests/scale.py FOLDER/old old
+python3 tests/ranges.py FOLDER/real
+```
+
+The first two commands stage metadata and hard-linked files. They sample CPU time and resident memory
+of the process tree every 10 ms on Linux. A short peak can be missed and shared pages can count twice.
+The last command uses the public archives of `real.py`. It checks the first readable power of two,
+then compares the full archive, cache and range results. Range replay uses `file://`, so it measures
+payload bytes and counts requests without timing a mirror.
+
+`tests/batches.py` compares small batches with a single call to the judge on all 8,076 combinations.
+`tests/progress.py` uses a pseudo-terminal and a loopback server. `tests/heads.py` exercises caches and range retries.
+
 ## A new version of pacman
 
 The workflow runs all tests each Monday on the newest Arch Linux. If they pass with a new version, set `MEASURED` in `rarchlib/pacman.py`. If not,

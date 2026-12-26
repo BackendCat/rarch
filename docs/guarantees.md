@@ -1,7 +1,7 @@
 # What rarch promises
 
 The rows are about version 0.1.0. *Proof*: AnTT, the prover of Rattle, checked the theorem or contract for every input, in a
-build with proofs. *Tests* are named `file: function` or by their table in `tests/`, and run against pacman itself.
+build with proofs. *Tests* are named `file: function` or by their table in `tests/`, and include comparisons with pacman itself.
 *Nothing*: it is meant, and no check holds it.
 
 **The proofs are about the judge**, the program that gets the plan and the contents as numbers and decides. **The rule that
@@ -18,6 +18,7 @@ Python: tested, not proved.
 | Your bytes are all that differ from the old default, the new one, and what another installed package has under that name | proof, as the definition `Private` | `files/specs` |
 | pacman 7.1 does what the table says | tests: 8,076 combinations, 32 real packages with 20 sets of edits, one whole system | `outcomes.py`, `real.py`, `live.sh` |
 | A file gets one answer, from all packages that have to do with it, in whatever order they come | proof for one answer and all packages; tests for the order | `exactly_once`; `judge.py: test_order_of_packages_and_files` |
+| Dividing a plan into groups keeps the answers for all 8,076 combinations, competing claims and links | tests | `batches.py` |
 | The answer for a file is about what was seen at that file, and not at another | proof for the judge | `reported` in `review/proofs` |
 | An edit in a file that the same package lists as a backup before and after stays under its name | proof for the table | `backup_stays` |
 | An edit outside `/etc` is found if it changed the size or the date | tests | `upgrade.py: test_outside_etc` |
