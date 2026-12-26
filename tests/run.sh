@@ -5,6 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export PYTHONDONTWRITEBYTECODE=1
 python3 tests/readme.py
+python3 tests/progress.py
 python3 tests/judge.py
 python3 tests/outcomes.py
 python3 tests/upgrade.py

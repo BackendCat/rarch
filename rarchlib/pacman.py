@@ -7,6 +7,7 @@ import re
 import shutil
 
 from .children import run
+from .progress import quiet
 
 FNMATCH = ctypes.CDLL(None).fnmatch
 FNMATCH.argtypes = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int)
@@ -85,10 +86,30 @@ def stamp(db: Path):
     return tuple(sorted((e.name, e.stat().st_mtime_ns) for e in os.scandir(db / "local")))
 
 
-def plan(options: Settings, installed, work: Path):
+def plan(options: Settings, installed, work: Path, progress=quiet):
     """What -Syu would bring in, in its order, and which packages it would take away."""
+    progress.show("Copying package database")
     command = private(options, work)
-    refresh = run(*command, "-Sy", "--noconfirm")
+    sync = work / "db/sync"
+    existing = {p.name: p.stat().st_mtime_ns for p in sync.glob("*.db")}
+
+    def sizes():
+        found = {}
+        for path in sync.rglob("*.db*"):
+            try:
+                info = path.stat()
+            except FileNotFoundError:
+                continue  # pacman moves completed downloads.
+            if existing.get(path.name) != info.st_mtime_ns:
+                found[path.name.removesuffix(".part")] = info.st_size
+        return found
+
+    urls = {repo + ".db": mirrors[0] for repo, mirrors in options.servers.items() if mirrors}
+    watch = progress.watch("Refreshing lists", urls, sizes)
+    refresh = run(*command, "-Sy", "--noconfirm", tick=watch)
+    if watch:
+        progress.received += sum(sizes().values())
+    progress.show("Planning upgrade")
     if refresh.returncode:
         raise ValueError(f"the package lists could not be fetched: {refresh.stderr.strip()}")
     # pacman goes on without a list that it can't read, and then sees no upgrades in it. An empty one isn't even an error.

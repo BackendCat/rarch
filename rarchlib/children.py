@@ -33,6 +33,7 @@ def temporary_folder():
             signal.pthread_sigmask(signal.SIG_UNBLOCK, SIGNALS)
             yield Path(folder)
         finally:
+            signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
             stop_all()
 
 
@@ -51,5 +52,23 @@ def stop_all():
         time.sleep(0.005)
 
 
-def run(*command, answers="", timeout=600):
-    return subprocess.run(command, input=answers, text=True, capture_output=True, env=ENV, timeout=timeout)
+def run(*command, answers="", timeout=600, tick=None):
+    if not tick:
+        return subprocess.run(command, input=answers, text=True, capture_output=True, env=ENV, timeout=timeout)
+    end = time.monotonic() + timeout
+    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          text=True, env=ENV) as process:
+        try:
+            while True:
+                try:
+                    out, err = process.communicate(answers, timeout=0.25)
+                    tick()
+                    return subprocess.CompletedProcess(command, process.returncode, out, err)
+                except subprocess.TimeoutExpired:
+                    if time.monotonic() >= end:
+                        raise
+                    answers = None
+                    tick()
+        except BaseException:
+            process.kill()
+            raise

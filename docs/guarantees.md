@@ -28,6 +28,7 @@ Python: tested, not proved.
 
 | Promise | Held by | Where |
 |---|---|---|
+| Progress appears only on a terminal on standard error, disappears before the answer and respects NO_COLOR and TERM=dumb | tests | `progress.py` |
 | Nothing edited, nothing said. Install scripts and hooks of common packages aren't taken for edits | tests, on a system of 280 packages | `live.sh` |
 | Usual edits of listed files (sshd_config, sudoers, pacman.conf, locale.gen, fstab) give status 0 | tests | `real.py` |
 | A `.pacnew` that nobody changed is never `lost` | tests over five upgrades | `upgrade.py: test_pacnew_that_nobody_touched_is_quiet` |

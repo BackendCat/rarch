@@ -1,0 +1,96 @@
+"""Exercise a real terminal and interrupt a blocked reader. No package transaction needed."""
+from pathlib import Path
+from unittest import main
+from unittest.mock import patch
+import os
+import pty
+import signal
+import socket
+import subprocess
+import time
+
+from fixtures import RARCH, System
+from rarchlib import heads
+from rarchlib.pacman import Target
+from rarchlib.progress import CLEAR, Progress
+
+
+class Terminal(System):
+    def setUp(self):
+        super().setUp()
+        master, slave = pty.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        self.master, self.slave = master, slave
+        self.env = dict(os.environ, TERM="xterm")
+        self.env.pop("NO_COLOR", None)
+        self.command = [RARCH, "--config", self.config, self.base / "repo"]
+        self.new()
+
+    def test_line_goes_before_answer(self):
+        reply = subprocess.run(self.command, stderr=self.slave, stdout=self.slave, timeout=10, env=self.env)
+        text = os.read(self.master, 8192).decode()
+        self.assertEqual(reply.returncode, 0, text)
+        line, _, answer = text.rpartition(CLEAR)
+        self.assertIn("Reading archives  1/1  0 B", line)
+        self.assertNotIn("\n", line)
+        self.assertTrue(answer.startswith("1 packages to upgrade"), text)
+
+    def test_quiet(self):
+        for setting in ({"NO_COLOR": ""}, {"TERM": "dumb"}, {}):
+            terminal = self.slave if setting else subprocess.PIPE
+            reply = subprocess.run(self.command, stderr=terminal, stdout=subprocess.PIPE, timeout=10, env=self.env | setting)
+            err = os.read(self.master, 8192) if setting else reply.stderr
+            self.assertEqual(reply.returncode, 0, err)
+            self.assertNotIn(b"\033", err)
+            self.assertNotIn(b"Reading", err)
+            self.assertNotIn(b"Reading", reply.stdout)
+
+    def test_wait_from_last_byte(self):
+        with patch.dict(os.environ, self.env, clear=True), os.fdopen(os.dup(self.slave), "w") as stream:
+            with patch("rarchlib.progress.time.monotonic", return_value=0) as clock:
+                received = {}
+                tick = Progress(stream).watch("Getting", {1: "https://user:pass@example.org/path"}, lambda: received)
+                clock.return_value = 8
+                received[1] = 7
+                tick()
+                clock.return_value = 17
+                tick()
+                self.assertNotIn(b"waiting", os.read(self.master, 4096))
+                clock.return_value = 18
+                tick()
+                line = os.read(self.master, 4096)
+                self.assertIn(b"waiting for example.org", line)
+                self.assertNotIn(b"pass", line)
+
+    @patch.dict("rarchlib.children.ENV", no_proxy="127.0.0.1", NO_PROXY="127.0.0.1")
+    def test_silent_probe(self):
+        with socket.create_server(("127.0.0.1", 0)) as server:
+            url = f"http://127.0.0.1:{server.getsockname()[1]}"
+            target = Target("sample", "one", "1-1", "archive", 50, "any")
+            with patch.dict(os.environ, self.env, clear=True), os.fdopen(os.dup(self.slave), "w") as stream:
+                self.assertEqual(heads.silent({url: target}, Progress(stream), self.base), {url})
+            self.assertIn(b"waiting for 127.0.0.1", os.read(self.master, 8192))
+
+    def test_interrupt_reader(self):
+        scratch = self.base / "scratch"
+        scratch.mkdir()
+        helper, ready = self.base / "bsdtar", self.base / "pid"
+        helper.write_text(f"#!/bin/sh\necho $$ > '{ready}'\nexec sleep 60\n")
+        helper.chmod(0o755)
+        self.env.update(TMPDIR=str(scratch), PATH=f"{self.base}:{self.env['PATH']}")
+        with subprocess.Popen(self.command, stderr=self.slave, stdout=subprocess.PIPE, env=self.env) as process:
+            for _ in range(500):
+                if ready.exists() and ready.read_text().strip():
+                    break
+                time.sleep(0.01)
+            process.send_signal(signal.SIGINT)
+            process.communicate(timeout=5)
+            self.assertEqual(process.returncode, 2)
+        self.assertEqual(list(scratch.iterdir()), [])
+        self.assertTrue(os.read(self.master, 8192).endswith(CLEAR.encode()))
+        self.assertFalse(Path("/proc", ready.read_text().strip()).exists())
+
+
+if __name__ == "__main__":
+    main()

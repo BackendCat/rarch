@@ -8,6 +8,7 @@ import time
 from . import answer, heads, pacman, records
 from .children import temporary_folder
 from .disk import Disk, word
+from .progress import Progress
 from .plan import JUDGE, Change, judge
 
 VERSION = "0.1.0"
@@ -32,7 +33,11 @@ def main():
         return 2
     try:
         with temporary_folder() as work:
-            return check(args, work)
+            progress = Progress(sys.stderr)
+            try:
+                return check(args, work, progress)
+            finally:
+                progress.clear()
     except ERRORS as error:
         print(f"rarch: no answer. {error}", file=sys.stderr)
         return 2
@@ -44,7 +49,8 @@ def real_user():
     return int(status.partition("\nUid:")[2].split()[1])
 
 
-def check(args, work):
+def check(args, work, progress):
+    progress.show("Reading configuration")
     start = time.monotonic()
     if not JUDGE.is_file():
         raise ValueError(f"{JUDGE} is missing. The archives of a release have it, CONTRIBUTING.md says how to build it")
@@ -52,14 +58,14 @@ def check(args, work):
     if (options.db / "db.lck").exists():
         raise ValueError(f"pacman is at work ({options.db / 'db.lck'} exists)")
     before = pacman.stamp(options.db)
-    installed = records.local(options.db)
+    installed = records.local(options.db, progress)
 
     if args.packages:
-        incoming, wrong = staged(args.packages)
+        incoming, wrong = staged(args.packages, progress)
         removed, notes, received = frozenset(), [], 0
     else:
-        targets, removed, notes = pacman.plan(options, installed, work)
-        found, wrong, received = heads.fetch(targets, options.servers, options.caches, work)
+        targets, removed, notes = pacman.plan(options, installed, work, progress)
+        found, wrong, received = heads.fetch(targets, options.servers, options.caches, work, progress)
         incoming = [found[t.name] for t in targets if t.name in found]
 
     if (running := pacman.version()) != pacman.MEASURED:
@@ -67,7 +73,7 @@ def check(args, work):
     change = Change(installed, removed, incoming, lambda path: pacman.matches(options.hold, path),
                     lambda path: pacman.matches(options.skip, path))
     troubles = [f"{name}: {reason}" for name, reason in sorted(wrong.items())]
-    for package in installed:
+    for package in progress.items("Reading installed defaults", installed):
         side = any(path.endswith((".pacnew", ".pacsave", ".pacsave.1")) for path in package.files)
         if package.name in change.retired or side:
             package.defaults = records.installed_defaults(options.db, package)
@@ -75,16 +81,18 @@ def check(args, work):
     disk = Disk(options.root)
     disk.old_md5 = {w for p in installed for path, d in p.defaults.items()
                     if (w := word(d, p.backup.get(path))) and w.startswith("md5 ")}
-    seen = {path: found for path in change.paths if (found := disk.look(path, change)) is not None}
+    seen = {path: found for path in progress.items("Checking paths", change.paths) if (found := disk.look(path, change)) is not None}
+    progress.show("Judging paths", 0, len(seen))
     answers = judge(change, seen, word)
     if pacman.stamp(options.db) != before:
         troubles.append("pacman changed the installed packages during the check, run rarch again")
+    progress.clear()
     return answer.tell(options.root, change, answers, disk, troubles, notes, args.all, received, time.monotonic() - start)
 
 
-def staged(folder):
+def staged(folder, progress):
     incoming, wrong = [], {}
-    for path in sorted(folder.iterdir()):
+    for path in progress.items("Reading archives", sorted(folder.iterdir())):
         if ".pkg.tar" in path.name and not path.name.endswith(".sig"):
             try:
                 incoming.append(heads.package(path)[0])

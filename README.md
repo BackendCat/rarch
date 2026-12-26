@@ -65,6 +65,7 @@ So `rarch && sudo pacman -Syu` stops when there is something to read.
 
 - It reads pacman's lists and the files that the upgrade touches. Nothing about them leaves the computer.
 - From the servers in your `pacman.conf` it fetches newer package lists, and the start of each package, where its file list stands. 194 packages took **12 to 38 s and 15 MB**.
+- A terminal on standard error shows the step, counts and bytes. After ten seconds without data it names the server. Set `NO_COLOR` or `TERM=dumb` to hide the line.
 - It works in a folder in `/tmp` and deletes it, also after Ctrl-C, but not after `kill -9`.
 
 ## Guarantees

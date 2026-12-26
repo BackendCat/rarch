@@ -45,7 +45,7 @@ TESTS = [
     ("a server without the package isn't the end", "rarchlib/heads.py", "SERVERS = 3", "SERVERS = 1", "upgrade.Plan.test_second_server"),
     ("a damaged list isn't an empty upgrade", "rarchlib/pacman.py", 'line.startswith("error:")]', 'line.startswith("fatal:")]',
      "upgrade.Plan.test_damaged_lists_from_the_server"),
-    ("a silent server costs seconds, not minutes", "rarchlib/heads.py", "dead = silent(first)", "dead = ()",
+    ("a silent server costs seconds, not minutes", "rarchlib/heads.py", "dead = silent(first, progress, folder)", "dead = ()",
      "upgrade.Plan.test_server_that_never_answers"),
     ("a list cut short is an error", "rarchlib/records.py", "if not engine.eof:", "if False:", "judge.Lists.test_bad_mtree"),
 ]

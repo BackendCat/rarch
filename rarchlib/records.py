@@ -4,6 +4,8 @@ from pathlib import Path
 import re
 import zlib
 
+from .progress import quiet
+
 LIMIT = 256 << 20
 
 
@@ -46,13 +48,13 @@ def sections(path):
     return fields
 
 
-def local(db: Path) -> list[Package]:
+def local(db: Path, progress=quiet) -> list[Package]:
     """The installed packages. An unknown section is skipped, a missing one is an error."""
     folder = db / "local"
     if (folder / "ALPM_DB_VERSION").read_text().strip() != "9":
         raise ValueError(f"{folder} has a version other than 9")
     packages = {}
-    for entry in sorted(folder.iterdir()):
+    for entry in progress.items("Reading installed lists", sorted(folder.iterdir())):
         if entry.name == "ALPM_DB_VERSION":
             continue
         about, lists = sections(entry / "desc"), sections(entry / "files")
