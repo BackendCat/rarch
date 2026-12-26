@@ -48,7 +48,7 @@ Python: tested, not proved.
 |---|---|---|
 | No file of the system changes. Not its content, date or mode | tests, before and after each call | `fixtures.py: rarch` |
 | It works where only its temporary folder can be written, and refuses root | tests | `upgrade.py: test_everything_is_read_only`, `test_root_is_refused` |
-| After the end, Ctrl-C, `kill` or a closed terminal no file and no process of it is left. `kill -9` does leave them | tests, three signals at five moments each | `upgrade.py: test_nothing_is_left_behind` |
+| After the end, Ctrl-C, `kill` or a closed terminal no file and no process of it is left. `kill -9` does leave them | tests, three signals at five moments each, and while pacman runs | `upgrade.py: test_nothing_is_left_behind`, `test_nothing_is_left_behind_while_pacman_works` |
 | Nothing about your files goes over the network | **nothing**, read in the code: the servers see the requests of `pacman -Sy` and the names of the packages | `heads.py`, `pacman.py` |
 
 ## Together

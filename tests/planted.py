@@ -37,7 +37,7 @@ TESTS = [
     ("a script sees that an edit goes out of use", "rarchlib/answer.py", 'lines["lost"] or lines["off"]', 'lines["lost"]',
      "upgrade.Edits.test_backup_that_becomes_ordinary"),
     ("nothing is left after a kill", "rarchlib/children.py", "            stop_all()\n", "            pass\n",
-     "upgrade.Plan.test_nothing_is_left_behind"),
+     "upgrade.Plan.test_nothing_is_left_behind_while_pacman_works"),
     ("a link in place of a folder", "rarchlib/disk.py", "self.links[path] = os.readlink(self.root + path)", "pass",
      "upgrade.Owners.test_folder_behind_a_link"),
     ("the last pattern of NoExtract decides", "rarchlib/pacman.py", "for p in reversed(patterns)", "for p in patterns",

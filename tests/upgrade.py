@@ -3,6 +3,7 @@ from unittest import main
 from itertools import product
 from pathlib import Path
 import os
+import shutil
 import signal
 import subprocess
 import tarfile
@@ -422,16 +423,43 @@ class Plan(System):
             self.assertEqual(list(scratch.iterdir()), [], (number, wait))
             # It can be ready before the signal, or already on its way out of Python.
             self.assertIn(process.returncode, (2, 0, -number) if wait else (2,))
-        self.assertEqual(self.children(str(scratch)), [])
+        self.assertEqual(self.children(str(scratch)), {})
+
+    def test_nothing_is_left_behind_while_pacman_works(self):
+        """The same without luck: a pacman that never ends, under fakeroot, whose helper would live on."""
+        self.install()
+        self.publish(self.new())
+        scratch, ready, waits = (self.base.parent / name for name in ("tmp", "ready", "bin/pacman"))
+        scratch.mkdir()
+        waits.parent.mkdir()
+        waits.write_text(f"""#!/bin/sh
+case "$*" in *--dbpath*) touch '{ready}'; exec sleep 600;; esac
+exec {shutil.which("pacman")} "$@"
+""")
+        waits.chmod(0o755)
+        env = dict(os.environ, TMPDIR=str(scratch), PATH=f"{waits.parent}:{os.environ['PATH']}")
+        for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            process = subprocess.Popen([RARCH, "--config", self.config], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            while not ready.exists():
+                self.assertIsNone(process.poll())
+                time.sleep(0.01)
+            ready.unlink()
+            before = b" ".join(self.children(str(scratch)).values())
+            process.send_signal(number)
+            process.communicate(timeout=30)
+            left = self.children(str(scratch))
+            for each in left:
+                os.kill(each, signal.SIGKILL)
+            self.assertTrue(b"faked" in before and b"sleep" in before, before)
+            self.assertEqual((process.returncode, left, list(scratch.iterdir())), (2, {}, []), number)
 
     def children(self, scratch):
-        """Processes that still know the temporary folder."""
-        found = []
+        """Processes that know the temporary folder, by number."""
+        found = {}
         for environment in Path("/proc").glob("[0-9]*/environ"):
             try:
                 if scratch.encode() in environment.read_bytes():
-                    found.append((environment.parent / "cmdline").read_bytes())
-                    self.addCleanup(os.kill, int(environment.parent.name), signal.SIGKILL)
+                    found[int(environment.parent.name)] = (environment.parent / "cmdline").read_bytes()
             except OSError:
                 pass
         return found
