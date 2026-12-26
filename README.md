@@ -65,7 +65,7 @@ works if you no longer have the release directory.
 
 | Word | What pacman will do |
 |---|---|
-| `lost` | Your changes disappear from the file, its `.pacnew`, its `.pacsave` and `.pacsave.1` |
+| `lost` | No change survives in the checked copies |
 | `off` | Your edit survives in the named `.pacsave`, `.pacnew` or `.pacsave.1`, or stays behind a link that goes away |
 | `refuse` | Stop before writing, for instance because a file is in the way |
 | `unknown` | rarch can't tell. It says why |
@@ -159,7 +159,7 @@ Check again if the package set, repository data or file rules change.
 
 A small program decides the outcome for each file. It is written in [Rattle](https://github.com/anthropics/rattle), a language whose compiler checks proofs. The following holds for every plan and disk state supplied to that program in a build with proofs.
 
-- It reports `lost` exactly when [the table](docs/files.md) leaves no copy of your changes in the file or its `.pacnew`, `.pacsave` or `.pacsave.1`. The table counts contents that differ from known defaults as changes.
+- The [table](docs/files.md) reports `lost` when no edit survives in the file, `.pacnew`, `.pacsave` or, for installed backups, `.pacsave.1`. Edits differ from known defaults.
 - Each file in the plan gets one answer. The program flags any file for which it received no information from the disk.
 - An edit in a file that the same package lists as a backup before and after stays in place.
 

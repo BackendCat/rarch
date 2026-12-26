@@ -88,7 +88,7 @@ Python detects directory links. The judge checks ownership conflicts for new fol
 ## Where the table ends
 
 - A folder, a socket or a device at the name of a file, at P or at S gives `unknown`.
-- S.1 is the last name that the table follows. Older copies move up one number each.
+- S.1 is checked only for installed backups. Check older copies yourself.
 - If a package owns a file named like P, S or S.1 and the upgrade would write there, only a loss of your own bytes is reported.
 - Two packages that both have the file before the upgrade give `unknown`.
 - Writes by install scripts and hooks, failed writes, a full disk and a second pacman are not in it.
