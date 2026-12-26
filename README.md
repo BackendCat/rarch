@@ -1,7 +1,9 @@
 # rarch
 
 Run it before `pacman -Syu` on Arch Linux. It names the edits you made to installed files that this upgrade would replace, delete or put out of use.<br>
-It changes nothing, and runs as an ordinary user.
+It runs as an ordinary user and leaves the installed files and pacman's lists alone.
+
+**Read the warnings on standard error even with exit status 0.** rarch can miss an edited `.pacnew` in a folder only root can open. Install scripts and hooks can change more files. rarch was tested with pacman 7.1. Check the plan again before you upgrade. A later `pacman -Syu` can fetch different packages.
 
 [![proved build](https://github.com/BackendCat/rarch/actions/workflows/proved.yml/badge.svg)](https://github.com/BackendCat/rarch/actions/workflows/proved.yml)
 [![platform: x86-64 Arch Linux](https://img.shields.io/badge/platform-x86--64%20Arch%20Linux-e9a93c)](#limits)
@@ -23,11 +25,13 @@ merge   /etc/ssh/sshd_config  openssh 10.6p2-1 puts its default in sshd_config.p
 Keep a copy first: mkdir ~/before-2026-12-26-101530 && cp -a --parents -t ~/before-2026-12-26-101530 /etc/avahi /etc/makepkg.conf.pacnew /usr/lib/systemd/system/nginx.service
 ```
 
-This is a system of June 2026 with a few edits, asked in December. [`tests/live.sh`](tests/live.sh) builds it, lets pacman do the upgrade, and checks each line. pacman names `groupmems` and `sshd_config` while it writes. The rest happens without a word.
+[`tests/live.sh`](tests/live.sh) upgrades a June 2026 system to December 2026 and checks each line. The eight edits include one unchanged file, shown with `--all`. The deletion marked `back` is outside that count.
 
-It keeps an edit only in files that their package lists as a backup. Of the 6,955 files in `/etc` that Arch upgraded between 2026-06-01 and 2026-12-20, 4,668 aren't listed.
+When a package lists a file as a backup, pacman can keep your edit and put the new default beside it as `.pacnew`. Of the 6,955 files in `/etc` that Arch upgraded between 2026-06-01 and 2026-12-20, 4,668 aren't on that list.
 
 ## Install
+
+On x86-64 Arch Linux you need `python`, `fakeroot`, `curl` and `tar`. If you don't use [gh](https://cli.github.com), omit the two lines starting with `gh` and `--signer-workflow`. They ask GitHub whether [this workflow](.github/workflows/release.yml) built the archive.
 
 ```sh
 curl -fLO https://github.com/BackendCat/rarch/releases/download/v0.2.1/rarch-0.2.1-linux-x86_64.tar.gz &&
@@ -37,22 +41,24 @@ tar -xf rarch-0.2.1-linux-x86_64.tar.gz &&
 rarch-0.2.1-linux-x86_64/rarch
 ```
 
-The second command is optional, so leave out its two lines if you like: it asks GitHub whether [this workflow](.github/workflows/release.yml) made the archive, and needs [gh](https://cli.github.com). rarch needs `python` and `fakeroot`. There is no AUR package yet.
+To run it again, `cd rarch-0.2.1-linux-x86_64` and use `./rarch`. There is no AUR package yet.
 
 ## Reading the answer
 
 | Word | What pacman will do |
 |---|---|
-| `lost` | Your bytes are gone from this file and from the `.pacnew` and `.pacsave` beside it. The last line of the answer copies these files |
-| `off` | Your bytes are kept under another name, and the program reads the package's file |
-| `refuse` | Stop before it writes, for instance as a file is in the way |
+| `lost` | Your changes disappear from the file, its `.pacnew`, its `.pacsave` and `.pacsave.1` |
+| `off` | Your edit survives under another name or stays behind a link that goes away |
+| `refuse` | Stop before writing, for instance because a file is in the way |
 | `unknown` | rarch can't tell. It says why |
 | `back` | Bring back a file that you deleted |
 | `merge` | Keep your file and put the new default beside it. `pacdiff` helps afterwards |
 | `stays` | Leave your file as it is. Only shown with `--all` |
 
-If a folder link and files behind it would both be lost, the command saves the link in the first folder and the files in a
-second one that ends in `-behind-1`. Upgrade only after it ended without an error.
+For `lost`, rarch prints a command to make a copy. It saves nothing by itself.
+Check the command, run it and check the copies before upgrading.
+It copies links as links. Save link targets and files marked `off` separately if you need them.
+If both a folder link and files behind it would be lost, the command puts those files in a second folder ending in `-behind-1`.
 
 ### Why no .pacnew?
 
@@ -80,54 +86,52 @@ preview covers only files touched by the selected packages.
 
 | Exit status | Meaning |
 |---|---|
-| 0 | Nothing is `lost`, `off` or in the way |
-| 1 | Something is |
-| 2 | No answer, or not a complete one. Standard error says what wasn't checked |
+| 0 | rarch reports no `lost`, `off` or `refuse`. There may still be `merge`, `back` and warnings |
+| 1 | rarch reports `lost`, `off` or `refuse` |
+| 2 | No answer or an incomplete one. Check `unknown` and standard error |
 
-After Ctrl-C rarch ends by the signal, which a shell shows as 130.
+After Ctrl-C the shell usually reports 130. Run the upgrade separately after reading the answer.
 
-So `rarch && sudo pacman -Syu` stops when there is something to read.
-
-`rarch FOLDER` asks about the package files in a folder instead, such as those from the AUR. `--root`, `--dbpath`, `--cachedir` and `--config` are those of pacman.
+`./rarch FOLDER` previews the package files in a folder instead. The options `--root`, `--dbpath`, `--cachedir` and `--config` have the same meaning as in pacman.
 
 For a local AUR build, give rarch a folder containing just the finished
-archives you intend to install together. It does not run an AUR helper or
-resolve dependencies in folder mode. A normal run follows pacman's
-`IgnorePkg`. A folder asks about every supplied archive.
+archives you intend to install together. Folder mode skips dependency resolution and removals.
+It runs no AUR helper. A normal run follows pacman's
+`IgnorePkg`. Folder mode checks every supplied archive.
 Check again if the package set, repository data or file rules change.
 
 ## What it reads, fetches and leaves
 
-- It reads pacman's lists and the files that the upgrade touches. Nothing about them leaves the computer.
-- From the servers in your `pacman.conf` it fetches newer package lists, and the start of each package that isn't in the cache, where its file list stands. 194 packages were 15 MB, and with a good line the whole answer took **12 to 38 s**. Meanwhile the terminal shows what it does and which server it waits for.
+- It reads pacman's lists and the files that the upgrade touches. The servers see the requests for lists and package names. rarch does not send them your file contents.
+- It fetches fresh lists from the servers in `pacman.conf`. For each package missing from the cache it reads the start of the archive to get the list of files. In the example, 194 packages took 15 MB and **12 to 38 s**. The terminal shows progress and which server it waits for.
 - Without the downloads, a check with 2,500 installed packages and 900 upgrades took 8 s and 56 MiB of memory ([`tests/scale.py`](tests/scale.py)).
 - It works in a folder in `$TMPDIR`, usually `/tmp`, and deletes it, also after Ctrl-C, but not after `kill -9`.
 
 ## Guarantees
 
-The decision for each file is made by a small program in [Rattle](https://github.com/anthropics/rattle), a language whose compiler checks proofs. In a build with proofs, for every plan and every state of the disk:
+A small program decides the outcome for each file. It is written in [Rattle](https://github.com/anthropics/rattle), a language whose compiler checks proofs. The following holds for every plan and disk state supplied to that program in a build with proofs.
 
-- `lost` is said exactly if [the table](docs/files.md) leaves your bytes nowhere among the file, its `.pacnew` and its `.pacsave`.
-- Each file that the plan touches gets one answer. One that wasn't looked at is named as such.
+- It reports `lost` exactly when [the table](docs/files.md) leaves no copy of your changes in the file or its `.pacnew`, `.pacsave` or `.pacsave.1`. The table counts contents that differ from known defaults as changes.
+- Each file in the plan gets one answer. The program flags any file for which it received no information from the disk.
 - An edit in a file that the same package lists as a backup before and after stays in place.
 
-**The proofs hold for the table, not for pacman.** Tests hold the table against pacman 7.1, with 8,076 combinations and with real packages. Reading lists and files is Python: tested, not proved.
+**The proofs hold for the table, not for pacman.** Tests compare the table with pacman 7.1, with 8,076 combinations and with real packages. Tests also cover the Python code that reads lists and files.
 
 ## Limits
 
 - Install scripts and hooks can change files too. rarch doesn't foresee that.
-- In `/usr` a file with the size and date that the package gave it counts as unedited. `/etc` is read in full.
+- Outside `/etc`, rarch can miss an edit that keeps the package's size and modification time. In `/etc` it checks readable regular files by content.
 - Changed modes and owners aren't reported, only contents and links.
-- A file that only root can read counts as edited if its size or date changed.
-- It believes the servers about the file lists.
-- It is measured with pacman 7.1, and says so if yours is another.
+- A file that only root can read counts as edited if its size or date changed. In a folder only root can open, pacman may overwrite a pending `.pacnew` without rarch listing it.
+- rarch trusts the package lists. It does not check package signatures or read through each archive to check for damage.
+- rarch was tested with pacman 7.1. It warns about other major or minor versions and can still return 0.
 
 ## Compared to
 
-- [etckeeper](https://etckeeper.branchable.com) commits `/etc` before each upgrade, and so brings back what was lost there. If you want one tool only, take that. It doesn't warn, and doesn't cover `/usr`.
+- [etckeeper](https://etckeeper.branchable.com) can commit `/etc` before each upgrade so you can restore files from that commit. It doesn't warn, and doesn't cover `/usr`.
 - `pacdiff` from pacman-contrib merges `.pacnew` files afterwards.
 - [Pacsea](https://github.com/Firstp1ck/Pacsea), an interface for packages, marks files that may get a `.pacnew` before an install, edited or not.
-- On Debian and Ubuntu you hardly need this: `dpkg` asks before it replaces a file in `/etc` that you changed, and [`debsums -c`](https://manpages.debian.org/stable/debsums/debsums.1.en.html) names edited files elsewhere.
+- On Debian and Ubuntu, `dpkg` normally asks about locally changed conffiles when a new version changes them too. [`debsums -c`](https://manpages.debian.org/stable/debsums/debsums.1.en.html) lists changed files with recorded checksums.
 
 ## Documentation
 

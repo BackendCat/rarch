@@ -53,7 +53,9 @@ payload bytes and counts requests without timing a mirror.
 
 ## A new version of pacman
 
-The workflow runs all tests each Monday on the newest Arch Linux. If they pass with a new version, set `MEASURED` in `rarchlib/pacman.py`. If not,
+The proved build is scheduled for Monday on the latest Arch Linux. GitHub disables scheduled runs after 60 days of repository inactivity. Check the date of the last run in Actions. If needed, enable the workflow and choose Run workflow on main.
+
+If the tests pass with a new version, set `MEASURED` in `rarchlib/pacman.py`. If not,
 change the table, its definition in `files/specs`, and the code, in this order.
 
 ## Rules

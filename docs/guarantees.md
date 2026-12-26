@@ -42,8 +42,8 @@ Python: tested, not proved.
 | A file that the plan touches and that wasn't looked at is no silent file | proof for the judge, tests for the whole | `absent_observation`; `judge.py: test_each_missing_look_is_told` |
 | A package that can't be read or fetched is named, and the status is 2. What was found stays in the answer | tests | `upgrade.py: test_damaged_and_missing_packages_hide_nothing` |
 | Without package lists, with damaged ones, or while pacman works, there is no answer and status 2 | tests | `upgrade.py: test_no_list`, `test_damaged_lists_from_the_server`, `test_locked`; `judge.py: test_damaged_database` |
-| A cut or changed package file never gives other lists without an error | tests: each seventh cut, 300 changed bits | `judge.py: test_every_cut_and_many_flips` |
-| Status 0 means that nothing is lost, off or refused, and that all was looked at | tests | all of `upgrade.py` |
+| The tested cuts and bit changes give the same lists or an error | tests: each seventh cut, 300 changed bits | `judge.py: test_every_cut_and_many_flips` |
+| Status 0 can include warnings about unreadable folders, scripts and pacman versions. No loss, disuse or refusal was reported | tests | `upgrade.py: test_folder_that_only_root_can_open`, `test_script`, `test_other_version_of_pacman` |
 
 **Have nothing changed**
 
@@ -53,7 +53,7 @@ Python: tested, not proved.
 | It works where only its temporary folder can be written, and refuses root | tests | `upgrade.py: test_everything_is_read_only`, `test_root_is_refused` |
 | After the end, Ctrl-C, `kill` or a closed terminal no file and no process of it is left. `kill -9` does leave them | tests, three signals at five moments each, and while pacman runs | `upgrade.py: test_nothing_is_left_behind`, `test_nothing_is_left_behind_while_pacman_works` |
 | Ctrl-C in a script's loop ends the loop too | tests | `upgrade.py: test_interrupt_ends_the_loop_of_a_script` |
-| Nothing about your files goes over the network | **nothing**, read in the code: the servers see the requests of `pacman -Sy` and the names of the packages | `heads.py`, `pacman.py` |
+| No contents of your files go over the network | **nothing**, read in the code: the servers see the requests of `pacman -Sy` and the names of the packages | `heads.py`, `pacman.py` |
 
 ## Together
 
@@ -73,7 +73,7 @@ pacman alone wrote them. See `upgrade.py: test_untouched_default_outlives_two_pa
 ## What we rely on
 
 - **AnTT, Rattle's compiler and library**, and that `files/specs/Lib.antt` says what [the table](files.md) says. The same table is written a third time in `outcomes.py`.
-- **pacman's text.** The plan comes from `pacman -Su --print` and the question before the start. Another text gives no answer, not a wrong one. Another version than 7.1 is named.
+- **pacman's text.** The plan comes from `pacman -Su --print` and the question before the start. A plan it cannot parse stops the check. A change of meaning with the same text can go unnoticed. Versions outside 7.1 get a warning.
 - **makepkg.** The lists stand at the start of a package, and `.MTREE` has the SHA-256 of each file. A package made in another way isn't checked, and is named.
 - **The servers.** The start of a package isn't signed by itself. A server that lies in it can hide a loss or invent one, and can't change the computer.
 - **SHA-256**, and MD5 for packages installed long ago.
