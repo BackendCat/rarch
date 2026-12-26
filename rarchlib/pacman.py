@@ -91,8 +91,9 @@ def plan(options: Settings, installed, work: Path):
     refresh = run(*command, "-Sy", "--noconfirm")
     if refresh.returncode:
         raise ValueError(f"the package lists could not be fetched: {refresh.stderr.strip()}")
-    # pacman goes on without a list that it can't read, and then sees no upgrades in it.
-    absent = [repo for repo in options.servers if not (work / "db/sync" / f"{repo}.db").is_file()]
+    # pacman goes on without a list that it can't read, and then sees no upgrades in it. An empty one isn't even an error.
+    lists = {repo: work / "db/sync" / f"{repo}.db" for repo in options.servers}
+    absent = [repo for repo, path in lists.items() if not path.is_file() or not path.stat().st_size]
     if absent or not options.servers:
         raise ValueError(f"no package list for {', '.join(absent) or 'any repository'}")
 
@@ -100,6 +101,9 @@ def plan(options: Settings, installed, work: Path):
     reply = run(*command, "-Su", "--print-format", "%r\t%n\t%v\t%f\t%s")
     if reply.returncode:
         raise ValueError(f"pacman can't plan the upgrade: {reply.stderr.strip()}")
+    # The status is 0 also after a damaged list, or the login page of a hotel in its place.
+    if errors := [line for line in reply.stderr.splitlines() if line.startswith("error:")]:
+        raise ValueError(f"pacman can't read a package list: {errors[0]}")
     targets = []
     for line in reply.stdout.splitlines():
         repo, name, version, file, size = line.split("\t")

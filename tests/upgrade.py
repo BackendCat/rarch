@@ -2,9 +2,11 @@
 from unittest import main
 from itertools import product
 from pathlib import Path
+import gzip
 import os
 import shutil
 import signal
+import socket
 import subprocess
 import tarfile
 import time
@@ -348,6 +350,31 @@ class Plan(System):
         text = self.config.read_text()
         self.config.write_text(text.replace("[sample]\n", f"[sample]\nServer = file://{self.base}/absent\n"))
         self.assertEqual([line[:2] for line in self.rarch(1)], [("lost", "etc/x")])
+
+    def test_server_that_never_answers(self):
+        """Forty packages that each wait for it would take minutes."""
+        for number in range(40):
+            self.install(f"p{number}", {f"etc/p{number}": "old"})
+        self.put("etc/p7", "edit")
+        self.publish(*(self.new(f"p{number}", {f"etc/p{number}": "new"}) for number in range(40)))
+        text = self.config.read_text()
+        with socket.create_server(("127.0.0.1", 0), backlog=100) as server:
+            self.config.write_text(text.replace("[sample]\n", f"[sample]\nServer = http://127.0.0.1:{server.getsockname()[1]}\n"))
+            start = time.monotonic()
+            self.assertEqual([line[:2] for line in self.rarch(1)], [("lost", "etc/p7")])
+            self.assertLess(time.monotonic() - start, 45)
+
+    def test_damaged_lists_from_the_server(self):
+        """pacman says "there is nothing to do" about them, with status 0."""
+        self.install()
+        self.put("etc/x", "edit")
+        self.publish(self.new(files={f"etc/{'x' * n}": "new" for n in range(1, 99)}))
+        file = (self.base / "repo/sample.db").resolve()
+        raw = file.read_bytes()
+        for damaged in (b"", b"<html>Please log in</html>", raw[:len(raw) // 2], gzip.compress(gzip.decompress(raw)[:700])):
+            with self.subTest(damaged[:20]):
+                file.write_bytes(damaged)
+                self.assertEqual(self.rarch(2), [])
 
     def test_long_lists(self):
         """The lists of a package with many files go on behind the first 64 KiB."""

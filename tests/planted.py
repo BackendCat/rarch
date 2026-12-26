@@ -43,6 +43,10 @@ TESTS = [
     ("the last pattern of NoExtract decides", "rarchlib/pacman.py", "for p in reversed(patterns)", "for p in patterns",
      "upgrade.Policy.test_no_extract_still_deletes"),
     ("a server without the package isn't the end", "rarchlib/heads.py", "SERVERS = 3", "SERVERS = 1", "upgrade.Plan.test_second_server"),
+    ("a damaged list isn't an empty upgrade", "rarchlib/pacman.py", 'line.startswith("error:")]', 'line.startswith("fatal:")]',
+     "upgrade.Plan.test_damaged_lists_from_the_server"),
+    ("a silent server costs seconds, not minutes", "rarchlib/heads.py", "dead = silent(first)", "dead = ()",
+     "upgrade.Plan.test_server_that_never_answers"),
     ("a list cut short is an error", "rarchlib/records.py", "if not engine.eof:", "if False:", "judge.Lists.test_bad_mtree"),
 ]
 

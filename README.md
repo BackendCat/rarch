@@ -1,7 +1,7 @@
 # rarch
 
 Run it before `pacman -Syu` on Arch Linux. It names the edits you made to installed files that this upgrade would replace, delete or put out of use.<br>
-It changes nothing, runs as an ordinary user, and needs seconds.
+It changes nothing, and runs as an ordinary user.
 
 [![proved build](https://github.com/BackendCat/rarch/actions/workflows/proved.yml/badge.svg)](https://github.com/BackendCat/rarch/actions/workflows/proved.yml)
 [![platform: x86-64 Arch Linux](https://img.shields.io/badge/platform-x86--64%20Arch%20Linux-e9a93c)](#limits)
@@ -64,7 +64,7 @@ So `rarch && sudo pacman -Syu` stops when there is something to read.
 ## What it reads, fetches and leaves
 
 - It reads pacman's lists and the files that the upgrade touches. Nothing about them leaves the computer.
-- From the servers in your `pacman.conf` it fetches newer package lists, and the start of each package, where its file list stands. 194 packages took **12 s and 15 MB**.
+- From the servers in your `pacman.conf` it fetches newer package lists, and the start of each package, where its file list stands. 194 packages took **12 to 38 s and 15 MB**.
 - It works in a folder in `/tmp` and deletes it, also after Ctrl-C, but not after `kill -9`.
 
 ## Guarantees

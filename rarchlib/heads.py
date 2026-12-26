@@ -15,6 +15,7 @@ from .children import run
 
 STEPS = (64 << 10, 256 << 10, 1 << 20, 4 << 20, 16 << 20, 64 << 20)
 SERVERS = 3
+SILENT = {5, 6, 7, 28, 35, 52, 56}  # curl: no such host, no connection, no answer in time
 NEXT = "~next"  # No package name has a ~
 ERRORS = (ValueError, OSError, zlib.error)
 CUT = "its lists are longer than expected"
@@ -83,13 +84,15 @@ def fetch(targets, servers, caches, work: Path):
     folder = work / "heads"
     folder.mkdir()
     for turn in range(SERVERS):
+        first = {choice[turn]: target for target in reversed(waiting) if turn < len(choice := servers.get(target.repo, ()))}
+        dead = silent(first)
         for start, size in zip((0, *STEPS), STEPS):
             if not waiting:
                 break
             jobs = []
             for target in waiting:
                 choice = servers.get(target.repo, ())
-                if turn < len(choice):
+                if turn < len(choice) and choice[turn] not in dead:
                     jobs.append((f"{choice[turn]}/{quote(target.file, safe=':+~')}", folder / (target.name + NEXT)))
             received += download(jobs, start, size)
             again = []
@@ -127,6 +130,17 @@ def read(target, head: Path, size):
         return "damaged, or not made by makepkg" if isinstance(error, Short) else str(error)
 
 
+def silent(first):
+    """The servers that don't give one byte in ten seconds. Else each package would wait for them."""
+    if not first:
+        return set()
+    text = "".join(f'url = "{server}/{quote(target.file, safe=":+~")}"\noutput = "/dev/null"\n' for server, target in first.items())
+    reply = run("curl", "-q", "--config", "-", "--silent", "--location", "--proto", "=http,https,file", "--proto-redir", "=http,https",
+                "--range", "0-0", "--parallel", "--max-time", "10", "--write-out", "%{urlnum} %{exitcode}\n", answers=text)
+    names = [*first]
+    return {names[int(number)] for number, code in map(str.split, reply.stdout.splitlines()) if int(code) in SILENT}
+
+
 def download(jobs, start, size):
     """One curl for all, over few connections. A server that ignores the range is refused, not followed."""
     if not jobs:
@@ -136,6 +150,7 @@ def download(jobs, start, size):
     command = ["curl", "-q", "--config", "-", "--silent", "--fail", "--location", "--proto", "=http,https,file",
                "--proto-redir", "=http,https", "--range", f"{start}-{size - 1}", "--max-filesize", str(size - start),
                "--parallel", "--parallel-max", "8", "--connect-timeout", "10", "--max-time", "120",
+               "--speed-limit", "1", "--speed-time", "10",
                "--write-out", "%{size_download}\n"]
     reply = run(*command, answers=text)
     return sum(int(line) for line in reply.stdout.split())

@@ -38,7 +38,7 @@ Python: tested, not proved.
 |---|---|---|
 | A file that the plan touches and that wasn't looked at is no silent file | proof for the judge, tests for the whole | `absent_observation`; `judge.py: test_each_missing_look_is_told` |
 | A package that can't be read or fetched is named, and the status is 2. What was found stays in the answer | tests | `upgrade.py: test_damaged_and_missing_packages_hide_nothing` |
-| Without package lists, with damaged ones, or while pacman works, there is no answer and status 2 | tests | `upgrade.py: test_no_list`, `test_locked`; `judge.py: test_damaged_database` |
+| Without package lists, with damaged ones, or while pacman works, there is no answer and status 2 | tests | `upgrade.py: test_no_list`, `test_damaged_lists_from_the_server`, `test_locked`; `judge.py: test_damaged_database` |
 | A cut or changed package file never gives other lists without an error | tests: each seventh cut, 300 changed bits | `judge.py: test_every_cut_and_many_flips` |
 | Status 0 means that nothing is lost, off or refused, and that all was looked at | tests | all of `upgrade.py` |
 
