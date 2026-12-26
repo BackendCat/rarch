@@ -7,13 +7,16 @@ from pathlib import Path
 from subprocess import DEVNULL, PIPE, Popen
 from urllib.parse import quote
 import hashlib
+import shutil
 import zlib
 
 from . import records
 from .children import run
 from .progress import quiet
 
-STEPS = (64 << 10, 256 << 10, 1 << 20, 4 << 20, 16 << 20, 64 << 20)
+# A smaller first range cost 56 more requests for the 64 archives in tests/packages.txt.
+STEPS = (64 << 10, 128 << 10, 256 << 10, 1 << 20, 4 << 20, 8 << 20, 16 << 20, 64 << 20)
+BSDTAR = shutil.which("bsdtar") or "bsdtar"
 SERVERS = 3
 SILENT = {5, 6, 7, 28, 35, 52, 56}  # curl: no such host, no connection, no answer in time
 NEXT = "~next"  # No package name has a ~
@@ -26,7 +29,7 @@ class Short(Exception):
 
 
 def member(archive: Path, name: str) -> bytes:
-    command = ["bsdtar", "-xOqf", archive, name]
+    command = [BSDTAR, "-xOqf", archive, name]
     with Popen(command, stdin=DEVNULL, stdout=PIPE, stderr=DEVNULL) as process:
         try:
             raw = process.stdout.read(records.LIMIT + 1)
@@ -75,17 +78,21 @@ def fetch(targets, servers, caches, work: Path, progress=quiet, keep=lambda p: p
     found, wrong, received = {}, {}, 0
     waiting = []
     for target in progress.items("Checking cache", targets):
-        cached = next((c / target.file for c in caches if (c / target.file).is_file()), None)
-        if cached and cached.stat().st_size == target.size:
+        for cache in caches:
+            cached = cache / target.file
             try:
+                if not cached.is_file() or cached.stat().st_size != target.size:
+                    continue
                 cached_package = expected(target, package(cached))
             except (Short, *ERRORS):
-                pass  # The mirror may have a whole one.
-            else:
-                found[target.name] = keep(cached_package)
-                continue
-        waiting.append(target)
+                continue  # The next cache or the mirror may have a whole one.
+            found[target.name] = keep(cached_package)
+            break
+        else:
+            waiting.append(target)
 
+    if not waiting:
+        return found, wrong, received
     left = []
     folder = work / "heads"
     folder.mkdir()
@@ -106,7 +113,10 @@ def fetch(targets, servers, caches, work: Path, progress=quiet, keep=lambda p: p
                 progress.received += amount
             again = []
             for target in progress.items("Reading package lists", waiting):
-                result = read(target, folder / target.name, size)
+                head = folder / target.name
+                result = read(target, head, size)
+                if result != CUT:
+                    head.unlink(missing_ok=True)
                 if isinstance(result, records.Package):
                     found[target.name] = keep(result)
                     wrong.pop(target.name, None)
@@ -126,9 +136,12 @@ def read(target, head: Path, size):
     piece = head.with_name(head.name + NEXT)
     if not piece.is_file():
         return "not fetched"
-    with head.open("ab") as whole:
-        whole.write(piece.read_bytes())
-    piece.unlink()
+    if not head.exists():
+        piece.rename(head)
+    else:
+        with head.open("ab") as whole, piece.open("rb") as stream:
+            shutil.copyfileobj(stream, whole)
+        piece.unlink()
     length = head.stat().st_size
     try:
         return expected(target, package(head))
