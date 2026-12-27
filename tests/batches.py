@@ -3,6 +3,8 @@ from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase, main
+from unittest.mock import patch
+import io
 
 from fixtures import System
 from outcomes import rows
@@ -90,6 +92,20 @@ class Table(TestCase):
 
 
 class Owners(System):
+    def test_hidden_backup_without_folder_information(self):
+        old = Package("one", "1", ("memo",), {"memo": None})
+        new = Package("one", "2", ("memo",), {"memo": None})
+        change = Change([old], set(), [new])
+        disk = Disk(self.root)
+        report = answer.Report()
+        report.collect(change, judge(change, {}, word), disk)
+        self.assertEqual(report.hidden, 1)
+        self.assertTrue(change.stops)
+        with patch("sys.stdout", io.StringIO()), patch("sys.stderr", io.StringIO()):
+            for strict, expected in ((False, 0), (True, 2)):
+                status = answer.tell(self.root, change, report, disk, [], [], False, 0, 0, strict=strict)
+                self.assertEqual(status, expected)
+
     def test_backup_link_to_another_batch(self):
         self.put("etc/a", "local")
         (self.root / "etc/x").symlink_to("a")

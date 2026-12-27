@@ -40,7 +40,7 @@ TESTS = [
      'config or (root or Path("/")) / "etc/pacman.conf"', "judge.Lists.test_root_config"),
     ("help flushes before exit", "rarchlib/command.py", "parser = Parser(", "parser = ArgumentParser(",
      "judge.Lists.test_help_write_error"),
-    ("strict counts hidden backups", "rarchlib/answer.py", "disk.closed or scripts", "scripts",
+    ("strict counts hidden backups", "rarchlib/answer.py", "hidden or disk.closed or scripts", "scripts",
      "upgrade.Edits.test_folder_that_only_root_can_open"),
     ("strict reaches the report", "rarchlib/command.py", "strict=args.strict", "strict=False",
      "upgrade.Edits.test_script"),
