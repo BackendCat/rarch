@@ -24,6 +24,15 @@ class Faults(TestCase):
 
 
 class Release(TestCase):
+    def test_hook_files(self):
+        # tests/container.sh sets RARCH to the unpacked release.
+        release = Path(os.environ.get("RARCH", TOP / "rarch")).resolve().parent
+        for name in ("install-hook", "hooks/00-rarch.hook", "hooks/pretransaction.py"):
+            with self.subTest(name=name):
+                self.assertTrue((release / name).is_file())
+                self.assertEqual((release / name).read_bytes(), (TOP / name).read_bytes())
+        self.assertTrue(os.access(release / "install-hook", os.X_OK))
+
     def test_notices(self):
         # Exercise only the notice collector. No compilation or packaging.
         text = (TOP / "tools/release.sh").read_text()
