@@ -62,9 +62,16 @@ diff "$here/live.txt" "$folder/said.txt" || fail "another answer than in live.tx
 
 pacman_as_root december -Syu
 cd "$root"
-[ -d etc/avahi ] && [ ! -L etc/avahi ] && ! grep -q '# own' etc/avahi/avahi-daemon.conf || fail "etc/avahi"
-! grep -q 'half merged' etc/makepkg.conf.pacnew || fail "makepkg.conf.pacnew"
-! grep -q LimitNOFILE usr/lib/systemd/system/nginx.service || fail nginx.service
+# A read error or a missing replacement must fail the test too.
+replaced() {
+  local status=0
+  grep -q -- "$1" "$2" || status=$?
+  [ "$status" = 1 ]
+}
+[ -d etc/avahi ] && [ ! -L etc/avahi ] && replaced '# own' etc/avahi/avahi-daemon.conf || fail "etc/avahi"
+grep -q '# own' srv/dotfiles/avahi/avahi-daemon.conf || fail "the edit behind the link"
+replaced 'half merged' etc/makepkg.conf.pacnew || fail "makepkg.conf.pacnew"
+replaced LimitNOFILE usr/lib/systemd/system/nginx.service || fail nginx.service
 [ ! -e etc/pam.d/groupmems ] && grep -q pam_wheel etc/pam.d/groupmems.pacsave || fail groupmems
 [ -e etc/xdg/autostart/at-spi-dbus-bus.desktop ] || fail at-spi-dbus-bus.desktop
 grep -q '^MAKEFLAGS=-j8' etc/makepkg.conf && grep -q '^Port 2222' etc/ssh/sshd_config && [ -e etc/ssh/sshd_config.pacnew ] ||
