@@ -196,6 +196,9 @@ def judged(path, o, change):
 
 
 def doubt(path, change):
+    if path in change.leaving_folders and path in change.coming and any(
+            path + "/" in change.old[name].files for name in change.retired if name != change.coming[path]):
+        return "pacman may remove the new file when another package gives up this folder"
     if change.held_file_to_folder(path):
         return "a folder may replace this file despite NoUpgrade. Keep a copy first"
     default, record = change.installed_default(path)

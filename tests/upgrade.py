@@ -482,6 +482,19 @@ class Owners(System):
         self.publish(self.new("two", extra="replaces = one\nconflict = one\n"))
         self.upgrade(1, [("off", "etc/x")], {"x": "new", "x" + SAVED: "edit"})
 
+    def test_missing_shared_folder(self):
+        for name in ("one", "two"):
+            self.install(name, files={"site/": None})
+        path = self.root / "site"
+        path.rmdir()
+        one = self.new("one", files={"site": "new"})
+        two = self.new("two", files={})
+        row, = self.rarch(2, "--strict", one.parent)
+        self.assertEqual(row[:2], ("unknown", "site"))
+        self.assertIn("may remove the new file", row[2])
+        pacman(self.base, "-U", one, two)
+        self.assertFalse(path.exists())
+
     def test_two_packages_with_one_file(self):
         self.install()
         self.install("two", {"etc/y": "y"})
