@@ -39,7 +39,7 @@ install -m 644 docs/*.md "$out/$name/docs/"
   echo "Its judge contains parts of Rattle's library, https://github.com/anthropics/rattle, under the licenses below."
   find $upstream/LICENSE $upstream/NOTICE $upstream/rattle/NOTICE $upstream/rattle/library \
     $upstream/rattle/third_party/{bumpalo,crossbeam,fdlibm,flume,rustix} -type f ! -name '*.rt' ! -name '*.antt' \
-    \( -iname '*license*' -o -iname 'copying*' -o -iname 'copyright*' -o -iname 'notice*' \) -print0 | LC_ALL=C sort -z |
+    \( -iname '*license*' -o -iname 'copying*' -o -iname 'copyright*' -o -iname 'notice*' -o -iname 'authors*' \) -print0 | LC_ALL=C sort -z |
     while IFS= read -r -d '' file; do
       printf '\n%s\n%s\n\n' "$(printf '=%.0s' {1..80})" "${file#"$upstream/"}"
       cat "$file"

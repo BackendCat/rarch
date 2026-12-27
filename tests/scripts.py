@@ -10,6 +10,24 @@ TOP = Path(__file__).resolve().parent.parent
 
 
 class Release(TestCase):
+    def test_notices(self):
+        # Exercise only the notice collector. No compilation or packaging.
+        text = (TOP / "tools/release.sh").read_text()
+        collect = text.split("\n{\n", 1)[1].split('\n} > "$out/$name/LICENSES-OF-OTHERS.txt"', 1)[0]
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name in ("bumpalo", "crossbeam", "fdlibm", "flume", "rustix"):
+                (root / "rattle/third_party" / name).mkdir(parents=True)
+            library = root / "rattle/library/sub"
+            library.mkdir(parents=True)
+            for path in (root / "LICENSE", root / "NOTICE", root / "rattle/NOTICE", library / "LICENSE",
+                         library / "AUTHORS"):
+                path.write_text(f"text of {path.name}")
+            result = subprocess.run(["bash", "-euo", "pipefail", "-c", "upstream=.\n" + collect], cwd=root,
+                                    capture_output=True, text=True, check=True, timeout=10)
+            self.assertIn("text of AUTHORS", result.stdout)
+            self.assertIn("rattle/library/sub/LICENSE", result.stdout)
+
     def test_git_status_failure(self):
         with TemporaryDirectory() as folder:
             root = Path(folder).resolve()
