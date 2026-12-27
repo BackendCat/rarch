@@ -446,6 +446,23 @@ class Owners(System):
                 self.assertEqual((self.root / "opt/tool/kept").read_text(), "new")
                 self.assertEqual((self.root / "srv/tool/kept").read_text(), "edit")
 
+    def test_links_at_retired_folder_names(self):
+        files = {"etc/a/": None, "etc/b/": None}
+        self.install(files=files)
+        self.put("etc/target", "mine")
+        for name, target in (("a", "missing"), ("b", "target")):
+            path = self.root / "etc" / name
+            path.rmdir()
+            path.symlink_to(target)
+        archive = self.new(files={"etc/a/": None})
+        lines = self.rarch(1, "--strict", archive.parent)
+        self.assertEqual([line[:2] for line in lines], [("lost", "etc/a"), ("lost", "etc/b")])
+        pacman(self.base, "-U", archive)
+        self.assertTrue((self.root / "etc/a").is_dir())
+        self.assertFalse((self.root / "etc/a").is_symlink())
+        self.assertFalse((self.root / "etc/b").is_symlink())
+        self.assertEqual((self.root / "etc/target").read_text(), "mine")
+
     def test_new_package_over_a_linked_folder(self):
         self.install()
         (self.root / "opt").symlink_to("usr")

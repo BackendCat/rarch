@@ -50,13 +50,14 @@ class Disk:
         if info is None:
             return Observation("-", "", skip)
         leaf = path in change.leaves
-        if not leaf and stat.S_ISLNK(info.st_mode) and os.path.isdir(self.root + path):
-            # Measured with pacman 7.1: an upgrade or removal unlinks it, a new package is refused.
+        if not leaf and stat.S_ISLNK(info.st_mode):
+            # Pacman unlinks a retiring directory entry even if its link is dangling.
             if path in change.leaving_folders:
                 self.links[path] = os.readlink(self.root + path)
-            elif path in change.coming_folders:
-                return Observation("f", None, skip)
-            return Observation("D", None, skip)
+                return Observation("D", None, skip)
+            if path not in change.coming_folders and os.path.isdir(self.root + path):
+                return Observation("D", None, skip)
+            return Observation("f", None, skip)
         if stat.S_ISDIR(info.st_mode):
             if not leaf:
                 return Observation("D", None, skip)
