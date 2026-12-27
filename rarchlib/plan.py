@@ -168,8 +168,6 @@ def judge(change: Change, disk: dict[str, Observation], word) -> dict[str, str |
         decision, _, answer = answer.partition(" ")
         if decision not in ("go", "stop") or not answer or not path:
             raise JudgeFailure("missing decision from the judge")
-        if decision == "stop" and path in change.paths:
-            change.stops.add(path)
         if path in answers:
             raise JudgeFailure(f"two answers for {path!r}")
         if answer.startswith("Files "):
@@ -177,12 +175,21 @@ def judge(change: Change, disk: dict[str, Observation], word) -> dict[str, str |
             if not all(x.isascii() and x.isdecimal() for x in fields) or any(x not in ("0", "1") for x in fields[-3:]):
                 raise JudgeFailure("invalid numbers from the judge")
             try:
-                answers[path] = Outcome(*map(int, fields))
+                outcome = Outcome(*map(int, fields))
             except (ValueError, TypeError) as error:
                 raise JudgeFailure("invalid file outcome from the judge") from error
+            # The two parts of the reply must agree on review::permits.
+            displaced = outcome.active not in (0, outcome.old, outcome.new, outcome.active_after)
+            allowed = not (outcome.active_lost or outcome.pending_lost or outcome.saved_lost or displaced)
+            answers[path] = outcome
         elif answer in ("Unobserved", "TwoOwners", "FileAndDirectory", "Unowned", "DirectoryTransfer",
                         "Overlap", "OwnershipOnly", "Unknown"):
+            allowed = answer == "OwnershipOnly"
             answers[path] = answer
         else:
             raise JudgeFailure("unknown answer from the judge")
+        if (decision == "go") != allowed:
+            raise JudgeFailure("the judge's decision contradicts its answer")
+        if decision == "stop" and path in change.paths:
+            change.stops.add(path)
     return answers

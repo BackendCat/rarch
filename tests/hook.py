@@ -98,6 +98,9 @@ class Handoff(TestCase):
         for data in (b"", b"Unknown\tpath\n.\n", b"go OwnershipOnly\tpath\n", b"pass Unknown\tpath\n.\n",
                      b"go OwnershipOnly\tpath", b"go OwnershipOnly\tpath\n.\npartial", b"\xff\n.\n",
                      b"go Files wrong\tpath\n.\n", b"go Files 0\tpath\n.\n", b"go Other\tpath\n.\n",
+                     b"go Unknown\tpath\n.\n", b"stop OwnershipOnly\tpath\n.\n",
+                     b"go Files 1 1 0 0 2 0 0 0 0 0 0 1 0 0\tpath\n.\n",
+                     b"go Files 1 1 1 3 2 0 0 3 0 2 0 0 0 0\tpath\n.\n",
                      b"go Files " + b"0 " * 13 + b"2\tpath\n.\n"):
             with self.subTest(data=data), patch("rarchlib.plan.run", return_value=reply(data)):
                 with self.assertRaises(JudgeFailure):
