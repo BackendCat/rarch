@@ -463,6 +463,19 @@ class Policy(System):
         self.assertNotIn("No new .pacnew", self.errors)
         self.assertIn("Compare", self.errors)
 
+    def test_held_file_becomes_a_directory(self):
+        self.install(extra=B)
+        self.put("etc/x", "edit")
+        archive = self.new(files={"etc/x/child": "new"})
+        with self.config.open("a") as stream:
+            stream.write("NoUpgrade = etc/x\n")
+        lines = self.rarch(2, "--strict", archive.parent)
+        self.assertEqual([line[:2] for line in lines], [("unknown", "etc/x")])
+        self.assertIn("NoUpgrade", lines[0][2])
+        pacman(self.base, "-U", archive)
+        self.assertEqual((self.root / "etc/x/child").read_text(), "new")
+        self.assertFalse((self.root / "etc/x.pacsave").exists())
+
     def test_no_extract_still_deletes(self):
         self.install(files={"etc/x": "old", "etc/y": "old"})
         self.put("etc/x", "edit")

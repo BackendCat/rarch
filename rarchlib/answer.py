@@ -194,6 +194,8 @@ def judged(path, o, change):
 
 
 def doubt(path, change):
+    if change.held_file_to_folder(path):
+        return "a folder may replace this file despite NoUpgrade. Keep a copy first"
     default, record = change.installed_default(path)
     if path in change.leaving and not default and not record:
         return "the installed package has no record of what was in it"

@@ -80,6 +80,10 @@ class Disk:
 
     def content(self, path, info, change):
         """A word that is equal for equal contents, or None."""
+        # NoUpgrade can suppress removal but still let a directory replace the file.
+        # The file table has no extraction step for an incoming directory.
+        if change.held_file_to_folder(path):
+            return None
         old, record = change.installed_default(path)
         shipped = word(old, record)
         if stat.S_ISLNK(info.st_mode):

@@ -115,6 +115,9 @@ class Change:
     def incoming_default(self, path):
         return self.new[self.coming[path]].defaults.get(path) if path in self.coming else None
 
+    def held_file_to_folder(self, path):
+        return path in self.leaving and path in self.coming_folders and self.holds(path)
+
     def backup(self, path):
         return any(path in packages[owners[path]].backup
                    for owners, packages in ((self.leaving, self.old), (self.coming, self.new)) if path in owners)
