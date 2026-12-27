@@ -114,6 +114,14 @@ class Lists(System):
         self.assertEqual(found, {"a b": Default(sha256="aa", size=1, time=5), "zż": Default(link="q r", time=5),
                                  "d": Default(folder=True, time=5)})
 
+    def test_incremental_mtree_defaults(self):
+        for separator in (b" ", b"\n/set "):
+            data = (b"#mtree\n/set type=dir" + separator + b"time=12.0\n./d\n"
+                    b"/unset time\n./e\n/unset all\n./f\ttype=file size=7\n")
+            with self.subTest(separator=separator):
+                self.assertEqual(records.mtree(gzip.compress(data)),
+                                 {"d": Default(folder=True, time=12), "e": Default(folder=True), "f": Default(size=7)})
+
     def test_bad_mtree(self):
         good = gzip.compress(b"#mtree\n./a type=file\n")
         for raw in (b"", good[:-1], good[:10], b"x" + good, gzip.compress(b"./a\n./a\n"), gzip.compress(b"./../a\n"),

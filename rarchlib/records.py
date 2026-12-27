@@ -145,15 +145,21 @@ def tree_and_tail(raw: bytes):
     budget = PathBudget()
     for raw_line in BytesIO(text):
         line = raw_line.decode("utf-8").removesuffix("\n")
-        name, _, rest = line.partition(" ")
+        name, *rest = re.split(r"[ \t]+", line.strip(" \t"))
         if name == "/set":
-            common = dict(word.partition("=")[::2] for word in rest.split())
+            common.update(word.partition("=")[::2] for word in rest)
+        elif name == "/unset":
+            for key in rest:
+                if key == "all":
+                    common.clear()
+                else:
+                    common.pop(key, None)
         elif name.startswith("./"):
             # Even an octal escape takes at most four characters per byte.
             if len(name) - 2 > 4 * MAX_PATH:
                 raise ValueError(f"a package path exceeds {MAX_PATH} bytes")
             path = budget.take(plain(name[2:]))
-            words = common | dict(word.partition("=")[::2] for word in rest.split())
+            words = common | dict(word.partition("=")[::2] for word in rest)
             kind = words.get("type")
             if path in found:
                 raise ValueError(f"the .MTREE names {path!r} twice")
