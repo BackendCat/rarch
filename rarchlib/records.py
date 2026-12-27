@@ -145,7 +145,7 @@ def tree_and_tail(raw: bytes):
     common, found = {}, {}
     budget = PathBudget()
     for raw_line in BytesIO(text):
-        line = raw_line.decode("utf-8").removesuffix("\n")
+        line = raw_line.decode("utf-8").rstrip("\r\n")
         name, *rest = re.split(r"[ \t]+", line.strip(" \t"))
         if name == "/set":
             common.update(word.partition("=")[::2] for word in rest)

@@ -111,6 +111,7 @@ class Lists(System):
     def test_names_in_an_mtree(self):
         raw = "#mtree\n/set type=file time=5.0\n./a\\040b size=1 sha256digest=aa\n./z\\305\\274 type=link link=q\\040r\n./d type=dir\n"
         found = records.mtree(gzip.compress(raw.encode()))
+        self.assertEqual(records.mtree(gzip.compress(raw.replace("\n", "\r\n").encode())), found)
         self.assertEqual(found, {"a b": Default(sha256="aa", size=1, time=5), "zż": Default(link="q r", time=5),
                                  "d": Default(folder=True, time=5)})
 
