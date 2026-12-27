@@ -109,17 +109,20 @@ def fetch(targets, servers, caches, work: Path, progress=quiet, keep=lambda p: p
     folder = work / "heads"
     folder.mkdir()
     for turn in range(SERVERS):
-        first = {choice[turn]: target for target in reversed(waiting) if turn < len(choice := servers.get(target.repo, ()))}
+        choices = {repo: mirrors[turn] for repo, mirrors in servers.items() if turn < len(mirrors)}
+        first = {choices[t.repo]: t for t in reversed(waiting) if t.repo in choices}
         dead = silent(first, progress, folder)
+        # A missing mirror must not replace an earlier archive error with "not fetched".
+        for target in waiting:
+            wrong.setdefault(target.name, "not fetched")
+        waiting = [t for t in waiting if t.repo in choices and choices[t.repo] not in dead]
         for start, size in zip((0, *STEPS), STEPS):
             if not waiting:
                 break
             jobs = []
             for target in waiting:
-                choice = servers.get(target.repo, ())
-                if turn < len(choice) and choice[turn] not in dead:
-                    url = f"{choice[turn]}/{quote(target.file, safe=':+~')}"
-                    jobs.append((url, folder / (target.name + NEXT), min(size, target.size) - start))
+                url = f"{choices[target.repo]}/{quote(target.file, safe=':+~')}"
+                jobs.append((url, folder / (target.name + NEXT), min(size, target.size) - start))
             amount = download(jobs, start, size, progress)
             received += amount
             if progress.stream:

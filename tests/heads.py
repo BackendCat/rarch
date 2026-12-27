@@ -188,6 +188,15 @@ class Fetch(System):
         with self.assertRaises(ValueError):
             heads.package(archive)
 
+    def test_no_more_mirrors_preserves_the_error(self):
+        archive = self.new()
+        archive.write_bytes(archive.read_bytes().replace(b"pkgname = one", b"pkgname = two"))
+        for servers in ({}, {"sample": [archive.parent.as_uri()]}):
+            with self.subTest(servers=servers), tempfile.TemporaryDirectory() as folder:
+                found, wrong, _ = heads.fetch([target(archive)], servers, [], Path(folder))
+                self.assertFalse(found)
+                self.assertIn(".PKGINFO" if servers else "not fetched", wrong["one"])
+
     def test_second_cache_before_network(self):
         archive = self.new()
         cache = self.base / "cache"
