@@ -78,9 +78,13 @@ def tell(root, change, report, disk, troubles, notes, everything, received, seco
 
     base = str(root).rstrip("/") + "/"
     edits = sum(len(lines[kind]) for kind in ("lost", "off", "merge", "stays"))
+    warning = ""
+    if troubles:
+        warning = " NOT COMPLETE. See standard error."
+    elif lines["unknown"]:
+        warning = " NOT COMPLETE, see below."
     print(f"{len(change.new)} packages to upgrade. They touch {edits} of your edits: {len(lines['lost'])} lost, "
-          f"{len(lines['off'])} put out of use, {len(lines['merge'])} to merge, {len(lines['stays'])} unchanged."
-          + (" NOT COMPLETE, see below." if troubles or lines["unknown"] else ""))
+          f"{len(lines['off'])} put out of use, {len(lines['merge'])} to merge, {len(lines['stays'])} unchanged.{warning}")
     for kind in WORDS:
         if kind == "stays" and not everything:
             continue

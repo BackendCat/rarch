@@ -46,6 +46,7 @@ class PackageText(System):
         self.assertEqual(run.returncode, 2, run)
         self.assertIn("invalid package version", run.stderr)
         self.assertIn("not checked:", run.stderr)
+        self.assertIn("NOT COMPLETE. See standard error.", run.stdout)
         self.assertIn(r"bad\n\u202e\x1b.pkg.tar", run.stderr)
         self.assertTrue((run.stdout + run.stderr).replace("\n", "").isprintable())
 
