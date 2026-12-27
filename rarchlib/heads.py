@@ -113,9 +113,15 @@ def fetch(targets, servers, caches, work: Path, progress=quiet, keep=lambda p: p
         first = {choices[t.repo]: t for t in reversed(waiting) if t.repo in choices}
         dead = silent(first, progress, folder)
         # A missing mirror must not replace an earlier archive error with "not fetched".
+        active = []
         for target in waiting:
             wrong.setdefault(target.name, "not fetched")
-        waiting = [t for t in waiting if t.repo in choices and choices[t.repo] not in dead]
+            if target.repo in choices:
+                if choices[target.repo] in dead:
+                    left.append(target)
+                else:
+                    active.append(target)
+        waiting = active
         for start, size in zip((0, *STEPS), STEPS):
             if not waiting:
                 break

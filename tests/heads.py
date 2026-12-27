@@ -202,6 +202,15 @@ class Fetch(System):
                 self.assertFalse(found)
                 self.assertIn(".PKGINFO" if servers else "not fetched", wrong["one"])
 
+    def test_silent_then_working_mirror(self):
+        archive = self.new()
+        first = (self.base / "silent").as_uri()
+        mirrors = {"sample": [first, archive.parent.as_uri()]}
+        with patch.object(heads, "silent", side_effect=[{first}, set(), set()]):
+            found, wrong, _ = heads.fetch([target(archive)], mirrors, [], self.base)
+        self.assertEqual(wrong, {})
+        self.assertEqual(found["one"], heads.package(archive)[0])
+
     def test_second_cache_before_network(self):
         archive = self.new()
         cache = self.base / "cache"
