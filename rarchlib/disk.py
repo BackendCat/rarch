@@ -84,23 +84,25 @@ class Disk:
         if stat.S_ISDIR(info.st_mode):
             if not leaf:
                 return Observation("D", None, skip)
-            return Observation("d" if self.vacated(path, change) else "D", None, skip)
+            try:
+                empty = self.vacated(path, change)
+            except PermissionError:
+                self.closed.add(path)
+                return None
+            return Observation("d" if empty else "D", None, skip)
         return Observation("f", self.content(path, info, change) if leaf else None, skip)
 
     def vacated(self, path, change):
         """Whether the plan takes everything out of this folder."""
-        try:
-            with os.scandir(self.root + path) as entries:
-                for entry in entries:
-                    child = f"{path}/{entry.name}"
-                    folder = entry.is_dir(follow_symlinks=False)
-                    goes = self.leaving(child, folder) if self.leaving else child in (
-                        change.leaving_folders if folder else change.leaving)
-                    if not goes or (folder and not self.vacated(child, change)):
-                        return False
-                return True
-        except PermissionError:
-            return False
+        with os.scandir(self.root + path) as entries:
+            for entry in entries:
+                child = f"{path}/{entry.name}"
+                folder = entry.is_dir(follow_symlinks=False)
+                goes = self.leaving(child, folder) if self.leaving else child in (
+                    change.leaving_folders if folder else change.leaving)
+                if not goes or (folder and not self.vacated(child, change)):
+                    return False
+            return True
 
     def content(self, path, info, change):
         """A word that is equal for equal contents, or None."""

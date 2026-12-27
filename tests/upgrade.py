@@ -234,6 +234,19 @@ class Edits(System):
         self.assertFalse(link.is_symlink())
         self.assertTrue(link.is_dir())
 
+    def test_unreadable_folder_becomes_a_file(self):
+        self.install(files={"etc/x/": None})
+        archive = self.new()
+        folder = self.root / "etc/x"
+        folder.chmod(0)
+        try:
+            lines = self.rarch(2, "--strict", archive.parent)
+            self.assertEqual([line[:2] for line in lines], [("unknown", "etc/x")])
+        finally:
+            folder.chmod(0o755)
+        pacman(self.base, "-U", archive)
+        self.assertEqual(folder.read_text(), "new")
+
     def test_folder_at_the_name_of_a_file(self):
         self.install(extra=B)
         (self.root / "etc/x").unlink()

@@ -53,7 +53,9 @@ class Report:
                         text += " (only root can read it, taken as edited since its size or date changed)"
                     lines[kind].append((name, text))
             elif found == "Unobserved":
-                if path in change.leaves and not stays(path, change):
+                if path in disk.closed and path in change.leaves:
+                    lines["unknown"].append((path, "cannot tell whether pacman will empty this folder"))
+                elif path in change.leaves and not stays(path, change):
                     self.unseen[path.rpartition("/")[0]] += 1
                 self.hidden += path in change.leaving and stays(path, change)
             elif found in ("Overlap", "Unknown"):
