@@ -4,11 +4,13 @@
 # Usage: tools/release.sh VERSION JUDGE
 # JUDGE is `cli/judge` as a build with all proofs made it. This script can't tell it from one without proofs.
 set -euo pipefail
+unset CDPATH
 
 cd "$(dirname "$0")/.."
 version=$1
 judge=$2
-if [[ -n $(git status --porcelain) ]]; then
+status=$(git status --porcelain)
+if [[ -n "$status" ]]; then
   echo "there are changes without a commit, so nobody could make the same release" >&2
   exit 1
 fi

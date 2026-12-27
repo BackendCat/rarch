@@ -5,6 +5,7 @@
 # Usage: tests/live.sh FOLDER. It takes 2.5 GB there, 700 MB of packages from archive.archlinux.org, and about ten minutes.
 # Needs a range of user ids in /etc/subuid, and no root.
 set -euo pipefail
+unset CDPATH
 here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$1/cache"
 folder=$(cd "$1" && pwd)
