@@ -74,14 +74,13 @@ class Judge(TestCase):
 
     def test_bad_questions(self):
         row = "+a 1 1 0 5 0 0\tetc/x"
-        good = subprocess.run([JUDGE], input=f"{row}\n.\n", text=True, capture_output=True)
-        self.assertEqual((good.returncode, good.stdout.splitlines()[-1]), (0, "."))
-        for text in ("", row, f"{row}\n", ".", ".\n.\n", f".\n{row}\n", "+a 0 1 0 5 0 0\tx\n.\n", "+a 1 1 2 5 0 0\tx\n.\n",
+        for text in (f"{row}\n.\n", "."):
+            good = subprocess.run([JUDGE], input=text, text=True, capture_output=True)
+            self.assertEqual((good.returncode, good.stdout.splitlines()[-1]), (0, "."), text)
+        for text in ("", row, f"{row}\n", ".\n.\n", f".\n{row}\n", "+a 0 1 0 5 0 0\tx\n.\n", "+a 1 1 2 5 0 0\tx\n.\n",
                      "+a 1 1 0 5 0\tx\n.\n", "+a 1 1 0 5 0 0 0\tx\n.\n", "+b 1 1 0 5 0 0\tx\n.\n", ":x 1 0\tx\n.\n",
                      ":- 0 0\tx\n:- 0 0\tx\n.\n", "+a 1 1 0 -5 0 0\tx\n.\n", "+a 1 1 0 99999999999999999999 0 0\tx\n.\n"):
             reply = subprocess.run([JUDGE], input=text, text=True, capture_output=True)
-            if text == ".":
-                continue  # The last line may lack its end.
             self.assertNotEqual((reply.returncode, reply.stdout[-2:]), (0, ".\n"), text)
 
 

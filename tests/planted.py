@@ -106,9 +106,6 @@ CASES = [
      'turns.read_text()', "upgrade.Plan.test_interrupt_ends_the_loop_of_a_script"),
 ]
 
-TESTS = [(promise, file, old, new, name) for promise, file, old, new, _, name in CASES]
-ASSERTIONS = {(promise, name): expected for promise, _, _, _, expected, name in CASES}
-
 
 def plant(folder, file, old, new):
     path = folder / file
@@ -167,8 +164,7 @@ def check(name, expected):
 def tests():
     failed = 0
     env = {name: value for name, value in os.environ.items() if name != "RARCH"}  # Else the tests ask a rarch without the fault.
-    for promise, file, old, new, name in TESTS:
-        expected = ASSERTIONS[promise, name]
+    for promise, file, old, new, expected, name in CASES:
         with TemporaryDirectory() as folder:
             copy = Path(folder) / "rarch"
             shutil.copytree(TOP, copy, symlinks=True, ignore=shutil.ignore_patterns(".git", ".cache", ".scratch", "bazel-*"))

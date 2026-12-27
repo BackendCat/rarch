@@ -15,10 +15,10 @@ TOP = Path(__file__).resolve().parent.parent
 
 class Faults(TestCase):
     def test_only_the_expected_assertion_finds_a_fault(self):
-        row = next(test for test in planted.TESTS if test[-1] == "judge.Lists.test_bad_mtree")
+        row = next(test for test in planted.CASES if test[-1] == "judge.Lists.test_bad_mtree")
         wrong = 'if not engine.eof:\n        raise TypeError("unrelated")'
         for new, missed in ((row[3], 0), ("if broken syntax:", 1), (wrong, 1), ("if engine.eof is False:", 1)):
-            with self.subTest(new=new), patch.object(planted, "TESTS", [(*row[:3], new, *row[4:])]), \
+            with self.subTest(new=new), patch.object(planted, "CASES", [(*row[:3], new, *row[4:])]), \
                  redirect_stdout(io.StringIO()):
                 self.assertEqual(planted.tests(), missed)
 
