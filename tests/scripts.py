@@ -1,12 +1,25 @@
 """Run release checks in disposable source trees, stopping before any packaging."""
+from contextlib import redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase, main
+from unittest.mock import patch
+import io
+import planted
 import os
 import shutil
 import subprocess
 
 TOP = Path(__file__).resolve().parent.parent
+
+
+class Faults(TestCase):
+    def test_syntax_error_does_not_find_a_fault(self):
+        row = next(test for test in planted.TESTS if test[-1] == "judge.Lists.test_bad_mtree")
+        for new, missed in ((row[3], 0), ("if broken syntax:", 1)):
+            with self.subTest(new=new), patch.object(planted, "TESTS", [(*row[:3], new, row[-1])]), \
+                 redirect_stdout(io.StringIO()):
+                self.assertEqual(planted.tests(), missed)
 
 
 class Release(TestCase):

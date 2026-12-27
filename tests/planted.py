@@ -152,8 +152,14 @@ def tests():
                     plant(copy, file, old, new)
                 reply = subprocess.run([sys.executable, "-B", "-m", "unittest", name], cwd=copy / "tests", env=env, text=True,
                                        capture_output=True, timeout=300)
-                outcomes.append(reply.returncode)
-            found = outcomes[0] == 0 and outcomes[1] != 0
+                outcomes.append(reply)
+            clean, changed = outcomes
+            # A syntax error or missing fixture has not exercised the assertion.
+            method = name.rpartition(".")[2]
+            found = (clean.returncode == 0 and clean.stderr.rstrip().endswith("OK") and changed.returncode == 1
+                     and f"FAIL: {method} ({name})" in changed.stderr and "AssertionError" in changed.stderr)
+            if not found:
+                print((clean.stderr if clean.returncode else changed.stderr)[-1500:])
             failed += not found
             print(f"{'found' if found else 'MISSED'}: {promise} ({name})", flush=True)
     return failed
