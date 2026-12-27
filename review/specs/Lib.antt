@@ -40,12 +40,16 @@ account g _ Saved _ = record g { auxiliary = true }
 account g _ Rotated _ = record g { auxiliary = true }
 account g _ _ _ = g
 
+abbrev pub file_hold : Kind → Bool → Bool
+file_hold Leaf h = h
+file_hold _ _ = false
+
 abbrev pub step : Group → Mark → Group
 step g m =
   let c = m.claim in
   let updated = record g {
     touched = g.touched || active c.role;
-    hold = g.hold || (active c.role && c.hold);
+    hold = g.hold || (active c.role && file_hold m.kind c.hold);
   } in account updated c.role m.kind c.item
 
 abbrev pub group : Group → List Mark → Group

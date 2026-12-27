@@ -198,7 +198,7 @@ def check(command, targets, work):
     disk = GuardDisk(options.root)
     report = answer.Report()
     stops = set()
-    with closing(Lists(work, holds)) as lists:
+    with closing(Lists(work)) as lists:
         installed = records.local(db, quiet, lists.defer)
         incoming, removed = plan(command, set(targets), options, installed, lists.incoming, archives)
         change = Change(installed, removed, incoming, holds, lambda p: matches(options.skip, p))

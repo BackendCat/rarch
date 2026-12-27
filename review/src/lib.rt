@@ -184,9 +184,14 @@ fn step(g: Group, m: Mark) -> Group
         Role::Keep => false,
         Role::Retire | Role::Add => true,
     };
+    // A child claims each parent as a directory. Its NoUpgrade rule stays at the leaf.
+    let hold = match m.kind {
+        Kind::Leaf => c.hold,
+        _ => false,
+    };
     let updated = Group {
         touched: g.touched || active,
-        hold: g.hold || (active && c.hold),
+        hold: g.hold || (active && hold),
         ..g
     };
     account(updated, c.role, m.kind, c.item)

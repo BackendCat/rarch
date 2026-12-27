@@ -18,8 +18,7 @@ BATCH_WORK = 32 << 20
 
 
 class Lists:
-    def __init__(self, work, holds):
-        self.holds = holds
+    def __init__(self, work):
         self.packages = []
         self.names = {}
         self.old_md5 = set()
@@ -27,7 +26,7 @@ class Lists:
         # A private scratch file. On failure the entire check is discarded.
         self.db.execute("pragma journal_mode=off")
         self.db.execute("""create table claims (
-            base text, id integer, row integer, suffix text, folder integer, held integer,
+            base text, id integer, row integer, suffix text, folder integer,
             link text, sha text, md5 text, size integer, time integer,
             primary key (base, id, row)) without rowid""")
 
@@ -58,8 +57,8 @@ class Lists:
     def add(self, package, role):
         number = len(self.packages)
         self.packages.append((package, role))
-        query = "insert into claims select ?,?,?,?,?,?,?,?,?,?,?"
-        rows = self.rows(package, number, role)
+        query = "insert into claims select ?,?,?,?,?,?,?,?,?,?"
+        rows = self.rows(package, number)
         if role == "k":
             # Kept packages matter only where another package touches the family.
             query += " where exists (select 1 from claims where base=?)"
@@ -68,27 +67,26 @@ class Lists:
         package.files = ()
         package.defaults = {}
 
-    def rows(self, package, number, role):
+    def rows(self, package, number):
         parents = {}
         for row, name in enumerate(package.files):
             path = name.removesuffix("/")
             folder = path != name
-            held = role != "k" and not folder and self.holds(path)
             parent = path.rpartition("/")[0]
-            while parent and (parent not in parents or (held and not parents[parent])):
-                parents[parent] = held
+            while parent and parent not in parents:
+                parents[parent] = None
                 parent = parent.rpartition("/")[0]
 
             base = family(path)
             d = package.defaults.get(path)
-            yield (base, number, row, path[len(base):], int(folder), held,
+            yield (base, number, row, path[len(base):], int(folder),
                    d.link if d else None, d.sha256 if d else None, d.md5 if d else None,
                    d.size if d else None, d.time if d else None)
 
         # An implied directory counts for ownership. Only an explicit one gets unlinked.
-        for row, (path, held) in enumerate(parents.items(), len(package.files)):
+        for row, path in enumerate(parents, len(package.files)):
             base = family(path)
-            yield base, number, row, path[len(base):], 2, held, None, None, None, None, None
+            yield base, number, row, path[len(base):], 2, None, None, None, None, None
 
     def leaving(self, path, folder):
         base = family(path)
@@ -114,8 +112,8 @@ class Lists:
 
     def part(self, change, rows):
         old, new = change.old.copy(), change.new.copy()
-        folders, leaving, coming, held = set(), set(), set(), set()
-        for base, number, _, tail, folder, hold, link, sha, md5, size, date in rows:
+        folders, leaving, coming = set(), set(), set()
+        for base, number, _, tail, folder, link, sha, md5, size, date in rows:
             source, role = self.packages[number]
             versions = new if role == "a" else old
             if versions[source.name] is source:
@@ -127,15 +125,12 @@ class Lists:
                 folders.add(path)
                 if folder == 1:
                     (coming if role == "a" else leaving).add(path)
-                if hold:
-                    held.add(path)
             elif size is not None:
                 package.defaults[path] = records.Default(bool(folder), link, sha, md5, size, date)
 
         part = Change(list(old.values()), change.retired, list(new.values()), change.holds, change.skips)
         part.owner = change.owner
         part.leaving_folders, part.coming_folders = leaving, coming
-        part.held_folders = held
         part.paths = dict.fromkeys([*part.leaves, *folders])
         return part
 

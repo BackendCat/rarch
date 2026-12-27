@@ -58,7 +58,6 @@ class Change:
             raise ValueError("a package comes twice")
         self.retired = removed | (self.old.keys() & self.new.keys())
         self.holds, self.skips = holds, skips
-        self.held_folders = set()
         self.stops = set()
         self.owner = {name: i for i, name in enumerate([*self.old, *(self.new.keys() - self.old.keys())], 1)}
 
@@ -142,7 +141,7 @@ def judge(change: Change, disk: dict[str, Observation], word) -> dict[str, str |
             folder = path.endswith("/")
             path = path.removesuffix("/")
             content = 0 if folder else number(word(package.defaults.get(path), package.backup.get(path)))
-            hold = int(role != "k" and (path in change.held_folders if folder else change.holds(path)))
+            hold = int(role != "k" and not folder and change.holds(path))
             lines.append(f"+{role} {owner} {step} {int(path in package.backup)} {content} {int(folder)} {hold}\t{path}")
 
     for package in change.old.values():

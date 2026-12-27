@@ -15,7 +15,7 @@ from rarchlib.records import Default, Package
 
 
 def batched(work, change, disk, limit):
-    with closing(Lists(work, change.holds)) as lists:
+    with closing(Lists(work)) as lists:
         for p in reversed(change.new.values()):
             lists.incoming(p)
         for role in ("r", "k"):
@@ -90,13 +90,26 @@ class Table(TestCase):
 
 
 class Owners(System):
+    def test_only_the_child_is_held(self):
+        self.put("etc/x", "edit")
+        for limit in (1, 6000):
+            with self.subTest(limit=limit), TemporaryDirectory() as work:
+                old = Package("one", "1", ["etc/x"], {}, {"etc/x": Default(sha256="old")})
+                new = Package("one", "2", ["etc/x/", "etc/x/child"], {}, {"etc/x/child": Default(sha256="new")})
+                change = Change([old], set(), [new], lambda p: p == "etc/x/child")
+                reports = [(part, answers["etc/x"]) for part, answers in
+                           batched(Path(work), change, Disk(self.root), limit) if "etc/x" in answers]
+                (part, outcome), = reports
+                self.assertIn("etc/x", part.stops)
+                self.assertEqual(outcome.active_lost, 1)
+
     def test_installed_names(self):
         for name, files in (("empty", ()), ("one", ("etc/", "etc/one two", "etc/ż"))):
             entry = self.db / "local" / f"{name}-1-1"
             entry.mkdir()
             (entry / "desc").write_text(f"%NAME%\n{name}\n\n%VERSION%\n1-1\n\n")
             (entry / "files").write_text("%FILES%\n" + "\n".join(files) + "\n\n")
-        with closing(Lists(self.base, lambda path: False)) as lists:
+        with closing(Lists(self.base)) as lists:
             installed = records.local(self.db, keep=lists.defer)
             self.assertFalse(any(p.files for p in installed))
             change = Change(installed, {"one", "empty"}, [])

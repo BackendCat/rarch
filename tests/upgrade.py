@@ -480,6 +480,18 @@ class Policy(System):
         self.assertNotIn("No new .pacnew", self.errors)
         self.assertIn("Compare", self.errors)
 
+    def test_held_child_does_not_protect_parent(self):
+        self.install()
+        self.put("etc/x", "edit")
+        archive = self.new(files={"etc/x/child": "new"})
+        with self.config.open("a") as stream:
+            stream.write("NoUpgrade = etc/x/child\n")
+        lines = self.rarch(1, "--strict", archive.parent)
+        self.assertEqual([line[:2] for line in lines], [("lost", "etc/x")])
+        pacman(self.base, "-U", archive)
+        self.assertEqual((self.root / "etc/x/child").read_text(), "new")
+        self.assertFalse((self.root / "etc/x.pacsave").exists())
+
     def test_held_file_becomes_a_directory(self):
         self.install(extra=B)
         self.put("etc/x", "edit")

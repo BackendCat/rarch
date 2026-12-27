@@ -112,7 +112,7 @@ def check(args, work, progress):
 
     disk = Disk(options.root, read_all=args.strict)
     report = answer.Report()
-    with closing(Lists(work, holds)) as lists:
+    with closing(Lists(work)) as lists:
         installed = records.local(options.db, progress, lists.defer)
         if args.packages:
             incoming, wrong = staged(args.packages, progress, lists.incoming)
