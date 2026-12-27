@@ -87,6 +87,11 @@ def sections(path):
     return fields
 
 
+def payload(path):
+    """Package metadata only occupies hidden names at the archive root."""
+    return "/" in path or not path.startswith(".")
+
+
 def local(db: Path, progress=quiet, keep=lambda p: p) -> list[Package]:
     """The installed packages. An unknown section is skipped, a missing one is an error."""
     folder = db / "local"
@@ -112,7 +117,11 @@ def local(db: Path, progress=quiet, keep=lambda p: p) -> list[Package]:
         for line in lists.get("%BACKUP%", ()):
             path, _, digest = line.partition("\t")
             backup[path] = digest if re.fullmatch("[0-9a-f]{32}", digest) else None
-        packages[name] = keep(Package(name, version, files, backup))
+        package = Package(name, version, files, backup)
+        # pacman writes a zero-byte list even for a legitimate empty package.
+        if not files and (backup or any(map(payload, installed_defaults(db, package)))):
+            raise ValueError(f"{entry / 'files'} is empty but the package listed files")
+        packages[name] = keep(package)
     return list(packages.values())
 
 

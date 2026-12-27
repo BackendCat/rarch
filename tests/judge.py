@@ -143,6 +143,16 @@ class Lists(System):
                 refused += 1
         self.assertGreater(refused, 100)
 
+    def test_truncated_list_and_empty_package(self):
+        self.install("empty", files={})
+        self.install()
+        self.put("etc/x", "local")
+        archive = self.new(files={})
+        self.assertEqual([row[:2] for row in self.rarch(1, "--strict", archive.parent)], [("lost", "etc/x")])
+        (self.db / "local/one-1-1/files").write_bytes(b"")
+        self.rarch(2, "--strict", archive.parent)
+        self.assertIn("one-1-1/files", self.errors)
+
     def test_damaged_database(self):
         self.install(extra=B)
         folder = self.db / "local/one-1-1"
