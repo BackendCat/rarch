@@ -10,7 +10,7 @@ import subprocess
 
 from fixtures import RARCH, System, make_package
 from rarchlib import guard
-from rarchlib.plan import Change, judge
+from rarchlib.plan import Change, JudgeFailure, judge
 from rarchlib.records import Package
 
 
@@ -95,9 +95,12 @@ class Plan(System):
 
 class Handoff(TestCase):
     def test_broken_reply(self):
-        for data in (b"", b"Unknown\tpath\n.\n", b"go OwnershipOnly\tpath\n", b"pass Unknown\tpath\n.\n"):
-            with patch("rarchlib.plan.run", return_value=reply(data)):
-                with self.assertRaises(ValueError):
+        for data in (b"", b"Unknown\tpath\n.\n", b"go OwnershipOnly\tpath\n", b"pass Unknown\tpath\n.\n",
+                     b"go OwnershipOnly\tpath", b"go OwnershipOnly\tpath\n.\npartial", b"\xff\n.\n",
+                     b"go Files wrong\tpath\n.\n", b"go Files 0\tpath\n.\n", b"go Other\tpath\n.\n",
+                     b"go Files " + b"0 " * 13 + b"2\tpath\n.\n"):
+            with self.subTest(data=data), patch("rarchlib.plan.run", return_value=reply(data)):
+                with self.assertRaises(JudgeFailure):
                     judge(Change([], set(), []), {}, None)
 
     def test_requires_drop(self):

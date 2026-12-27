@@ -154,11 +154,14 @@ def judge(change: Change, disk: dict[str, Observation], word) -> dict[str, str |
     reply = run([JUDGE], input="\n".join(lines).encode(), stdout=PIPE, stderr=PIPE, timeout=300)
     if reply.returncode:
         raise JudgeFailure(f"the judge stopped: {reply.stderr.decode(errors='replace').strip()[-300:]}")
-    *rows, end, _ = [*reply.stdout.decode().split("\n")] if reply.stdout else ("", "")
-    if end != ".":
-        raise JudgeFailure("the judge's answer is cut short")
+    try:
+        rows = reply.stdout.decode().split("\n")
+    except UnicodeDecodeError as error:
+        raise JudgeFailure("invalid text from the judge") from error
+    if rows[-2:] != [".", ""]:
+        raise JudgeFailure("missing or misplaced end of the judge's answer")
     answers = {}
-    for row in rows:
+    for row in rows[:-2]:
         answer, _, path = row.partition("\t")
         decision, _, answer = answer.partition(" ")
         if decision not in ("go", "stop") or not answer or not path:
@@ -167,5 +170,17 @@ def judge(change: Change, disk: dict[str, Observation], word) -> dict[str, str |
             change.stops.add(path)
         if path in answers:
             raise JudgeFailure(f"two answers for {path!r}")
-        answers[path] = Outcome(*map(int, answer.split()[1:])) if answer.startswith("Files ") else answer
+        if answer.startswith("Files "):
+            fields = answer.split(" ")[1:]
+            if not all(x.isascii() and x.isdecimal() for x in fields) or any(x not in ("0", "1") for x in fields[-3:]):
+                raise JudgeFailure("invalid numbers from the judge")
+            try:
+                answers[path] = Outcome(*map(int, fields))
+            except (ValueError, TypeError) as error:
+                raise JudgeFailure("invalid file outcome from the judge") from error
+        elif answer in ("Unobserved", "TwoOwners", "FileAndDirectory", "Unowned", "DirectoryTransfer",
+                        "Overlap", "OwnershipOnly", "Unknown"):
+            answers[path] = answer
+        else:
+            raise JudgeFailure("unknown answer from the judge")
     return answers
