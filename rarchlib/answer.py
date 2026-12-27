@@ -66,7 +66,8 @@ class Report:
 
         for path in answers.keys() & disk.links.keys():
             target = disk.links[path]
-            then = "puts a folder in its place" if path in change.coming_folders else "deletes it"
+            replaced = path in change.coming_folders and not change.skips(path + "/")
+            then = "puts a folder in its place" if replaced else "deletes it"
             lines["lost"].append((path, f"your link to {shown(target)}, pacman {then}"))
 
 
@@ -188,6 +189,8 @@ def judged(path, o, change):
             yield "unknown", path, "cannot locate a copy of the active file"
         else:
             action = "goes to" if side == ".pacsave" and o.saved != o.active else "survives in"
+            if new and not o.active_after:
+                without = f"pacman installs no replacement from {incoming}"
             yield "off", path, f"{without}, yours {action} {leaf}{side}"
     elif not o.active and o.old and o.active_after:
         yield "back", path, f"you deleted it, {incoming} brings it back"

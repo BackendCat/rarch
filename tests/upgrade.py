@@ -638,6 +638,19 @@ class Policy(System):
         self.assertIn("deletes it", lines[0][2])
         self.assertNotIn("No new .pacnew", self.errors)
 
+    def test_no_extract_leaves_no_replacement(self):
+        self.install(files={"etc/x": "old", "etc/y/": None}, extra=B)
+        self.put("etc/x", "edit")
+        link = self.root / "etc/y"
+        link.rmdir()
+        link.symlink_to("missing")
+        self.publish(self.new(files={"etc/x": "new", "etc/y/": None}), policy="NoExtract = etc/x etc/y/")
+        lost, off = self.upgrade(1, [("lost", "etc/y"), ("off", "etc/x")], {"x.pacsave": "edit"})
+        self.assertFalse(link.exists())
+        self.assertIn("deletes it", lost[2])
+        self.assertIn("no replacement", off[2])
+        self.assertIn("x.pacsave", off[2])
+
     def test_ignored_package(self):
         self.install()
         self.put("etc/x", "edit")
