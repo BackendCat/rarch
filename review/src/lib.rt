@@ -106,15 +106,8 @@ fn resolve(index: &Index, path: &Vec<u8>, obs: &Observations, g: Group, d: Seen,
         return Answer::OwnershipOnly;
     }
 
-    if g.old.backup {
-        let r = rotated(path);
-        match (bytes(evidence(obs, &r)), side_default(index, &r)) {
-            (Some(_), Some(0)) => {}
-            _ => return Answer::Unknown,
-        }
-    }
     let policy = Policy { hold: g.hold, skip: d.skip };
-    let disk = observed(index, path, obs, d);
+    let disk = observed(index, path, obs, d, g.old.backup);
     match judge(g.old, g.incoming, policy, disk) {
         Some(c) => Answer::Decided(g.old, g.incoming, c),
         None => Answer::Unknown,
@@ -145,17 +138,26 @@ fn side_default(index: &Index, path: &Vec<u8>) -> Option<usize>
     Some(g.kept.digest)
 }
 
-fn observed(index: &Index, path: &Vec<u8>, obs: &Observations, d: Seen) -> Option<Family>
-    ensures { result ≡ specs.observed index.now path.now obs.now d }
+fn observed(index: &Index, path: &Vec<u8>, obs: &Observations, d: Seen, backup: bool) -> Option<Family>
+    ensures { result ≡ specs.observed index.now path.now obs.now d backup }
 {
     let p = pending(path);
     let s = saved(path);
     let active = bytes(Some(d));
     let pend = bytes(evidence(obs, &p));
     let save = bytes(evidence(obs, &s));
-    match (active, pend, save, side_default(index, &p), side_default(index, &s)) {
-        (Some(active), Some(pending), Some(saved), Some(pending_default), Some(saved_default)) =>
-            Some(Family { active, pending, saved, rotated: 0, pending_default, saved_default }),
+    let first = if backup {
+        let r = rotated(path);
+        match side_default(index, &r) {
+            Some(0) => bytes(evidence(obs, &r)),
+            _ => None,
+        }
+    } else {
+        Some(0)
+    };
+    match (active, pend, save, side_default(index, &p), side_default(index, &s), first) {
+        (Some(active), Some(pending), Some(saved), Some(pending_default), Some(saved_default), Some(first)) =>
+            Some(Family { active, pending, saved, rotated: first, pending_default, saved_default }),
         _ => None,
     }
 }

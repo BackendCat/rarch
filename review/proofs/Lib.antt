@@ -65,11 +65,11 @@ pub absent_observation : (full : Index) (q : Path) (obs : Observations) (ms : Li
 absent_observation full q obs ms touched absent = grind
 
 -- A verdict carries the two items folded from the full list at this key.
--- The very change printed by the CLI must be the one judged on that disk.
+-- The returned change must be the one judged on the supplied observations.
 abbrev pub Evidence : Index → Path → Observations → Group → Item → Item → Change → Type 0
 Evidence full q obs g a b c = (d : Seen) × (evidence obs q ≡ Some d) ×
   (a ≡ g.old) × (b ≡ g.incoming) ×
-  (judge a b (record { hold = g.hold; skip = d.skip }) (observed full q obs d) ≡ Some c)
+  (judge a b (record { hold = g.hold; skip = d.skip }) (observed full q obs d g.old.backup) ≡ Some c)
 
 decided : (full : Index) (q : Path) (obs : Observations) (ms : List Mark)
   (a b : Item) (c : Change) (seen : Option Seen) → evidence obs q ≡ seen →
@@ -104,12 +104,12 @@ pub reported : (es : List Entry) (obs : Observations) (out : Output) → Reviewe
     (ms : List Mark) × (collect q None (expand es) ≡ Some ms) ×
     (d : Seen) × (evidence obs q ≡ Some d) ×
     (a ≡ (group empty ms).old) × (b ≡ (group empty ms).incoming) ×
-    (observed (claims out) q obs d ≡ Some c.before) ×
+    (observed (claims out) q obs d (group empty ms).old.backup ≡ Some c.before) ×
     (rule a b (record { hold = (group empty ms).hold; skip = d.skip })
-      (observed (claims out) q obs d) ≡ Some c.after) ×
+      (observed (claims out) q obs d (group empty ms).old.backup) ≡ Some c.after) ×
     (report a b c.before c.after ≡ c)
 reported es obs out checked q a b c h =
   let x = at_file es obs out checked q a b c h in
   let y = matches_rule a b (record { hold = (group empty x.0).hold; skip = x.2.0.skip })
-    (observed (claims out) q obs x.2.0) c x.2.4 in
+    (observed (claims out) q obs x.2.0 (group empty x.0).old.backup) c x.2.4 in
   (x.0, x.1, x.2.0, x.2.1, x.2.2, x.2.3, y.0, y.1, y.2)

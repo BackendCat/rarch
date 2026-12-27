@@ -90,16 +90,21 @@ side_default (Some ms) =
 abbrev pub at_side : Index → Path → Option ℕ
 at_side index path = side_default (at_path index path)
 
-abbrev pub family : Option ℕ → Option ℕ → Option ℕ → Option ℕ → Option ℕ → Option Family
-family (Some d) (Some p) (Some s) (Some u) (Some v) = Some (record {
-  active = d; pending = p; saved = s; rotated = 0; pending_default = u; saved_default = v
-})
-family _ _ _ _ _ = None
+abbrev pub prior : Option ℕ → Option ℕ → Option ℕ
+prior (Some owner) value = cond (eqb owner 0) value None
+prior None _ = None
 
-abbrev pub observed : Index → Path → Observations → Seen → Option Family
-observed index path obs d =
+abbrev pub family : Option ℕ → Option ℕ → Option ℕ → Option ℕ → Option ℕ → Option ℕ → Option Family
+family (Some d) (Some p) (Some s) (Some u) (Some v) (Some r) = Some (record {
+  active = d; pending = p; saved = s; rotated = r; pending_default = u; saved_default = v
+})
+family _ _ _ _ _ _ = None
+
+abbrev pub observed : Index → Path → Observations → Seen → Bool → Option Family
+observed index path obs d backup =
   family (bytes (Some d)) (bytes (evidence obs (pending path))) (bytes (evidence obs (saved path)))
-    (side_default (at_path index (pending path))) (side_default (at_path index (saved path)))
+    (at_side index (pending path)) (at_side index (saved path))
+    (cond backup (prior (at_side index (rotated path)) (bytes (evidence obs (rotated path)))) (Some 0))
 
 abbrev pub answer : Item → Item → Option Change → Answer
 answer _ _ None = Unknown
@@ -114,10 +119,6 @@ abbrev pub directory_at_file : Verdict → Disk → Bool
 directory_at_file Unowned EmptyDirectory = true
 directory_at_file _ _ = false
 
-abbrev pub vacant_rotation : Option ℕ → Option ℕ → Bool
-vacant_rotation (Some _) (Some owner) = eqb owner 0
-vacant_rotation _ _ = false
-
 abbrev pub resolve : Index → Path → Observations → Group → Seen → Verdict → Answer
 resolve index path obs g d v =
   cond (directory_at_file v d.disk) Unknown
@@ -126,10 +127,8 @@ resolve index path obs g d v =
   (cond (ltb 0 g.directory && ltb 0 g.incoming.owner && not (eqb g.directory g.incoming.owner))
     DirectoryTransfer
   (cond (eqb g.old.owner 0 && eqb g.incoming.owner 0) OwnershipOnly
-  (cond (g.old.backup && not (vacant_rotation
-     (bytes (evidence obs (rotated path))) (at_side index (rotated path)))) Unknown
     (answer g.old g.incoming
-      (judge g.old g.incoming (record { hold = g.hold; skip = d.skip }) (observed index path obs d))))))))
+      (judge g.old g.incoming (record { hold = g.hold; skip = d.skip }) (observed index path obs d g.old.backup)))))))
 
 abbrev pub inspect : Index → Path → Observations → Group → List Claim → Option Seen → Answer
 inspect _ _ _ _ _ None = Unobserved

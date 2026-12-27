@@ -315,6 +315,14 @@ class Beside(System):
         self.assertEqual((self.root / "etc/x").read_text(), "new")
         self.assertFalse((self.root / "etc/x.pacnew").exists())
 
+    def test_pending_copy_in_first_numbered_save(self):
+        self.install(extra=B)
+        self.put("etc/x.pacnew", "hand")
+        self.put("etc/x.pacsave", "saved")
+        self.put("etc/x.pacsave.1", "hand")
+        self.publish(self.new(extra=B))
+        self.upgrade(0, [], {"x": "new", "x.pacsave": "saved", "x.pacsave.1": "hand"})
+
     def test_unfinished_merge(self):
         for kept, now, left in (("old", "new", {}), ("edit", "edit", {"x" + NEW: "new"})):
             with self.subTest(kept):

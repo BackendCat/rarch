@@ -167,7 +167,8 @@ def predictions(cases):
             raise AssertionError((row, verdict))
         active, pending, saved, rotated = (alphabet[int(i)] for i in values[7:11])
         expected = row.expected()
-        if (active, pending, saved) != expected[:3] or (rotated and rotated != expected[3]):
+        # Only an old backup makes .pacsave.1 part of the observation.
+        if (active, pending, saved) != expected[:3] or rotated != (expected[3] if row.old_backup else ""):
             raise AssertionError((row, expected, answers[path]))
         retained = {*expected, "", row.old, row.new}
         lost = [int(x not in retained) for x in (row.disk, row.pending, row.saved)]
