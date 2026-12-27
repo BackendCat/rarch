@@ -2,6 +2,10 @@
 
 ## 0.4.0 - Unreleased
 
+- Check for equal-size edits within the package timestamp second.
+- Report skipped directory entries and missing link targets as incomplete.
+  Limit path expansion when reading package lists.
+
 - An optional [pacman hook](docs/hook.md) checks the cached packages in
   the current transaction. It stops for lost or displaced edits and
   incomplete answers. Type `yes` to accept a reported risk once.

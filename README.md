@@ -150,7 +150,7 @@ Check again if the package set, repository data or file rules change.
 
 - It reads pacman's lists and the files that the upgrade touches. The servers see the requests for lists and package names. rarch does not send them your file contents.
 - It fetches fresh lists and reads uncached archive headers. Here 194 packages took 15 MB and **12 to 38 s**. Terminal progress can show possible servers during stalls, including the first configured mirror for each list.
-- [Without downloads](https://github.com/BackendCat/rarch/blob/v0.4.0/tests/scale.py), 2,500 installed packages and 900 upgrades took 8 s and 56 MiB.
+- [Without downloads](https://github.com/BackendCat/rarch/blob/v0.4.0/tests/scale.py), the scale test covers 2,500 installed packages and 900 upgrades.
 - On a synthetic system with 1,000 installed packages and 194 local upgrades, `--strict` added 0.56 s (3.05 s versus 2.49 s). It read 23,278 more files of 16 KiB each, about 364 MiB. These are medians of seven runs with warm caches. Larger files or a cold disk can take longer.
 - It works in a folder in `$TMPDIR`, usually `/tmp`, and deletes it, also after Ctrl-C, but not after `kill -9`.
 
