@@ -137,6 +137,27 @@ class Edits(System):
                 self.publish(self.new(extra=B))
                 self.upgrade(code, [(word, "etc/x")], left)
 
+    def test_backup_link_to_another_file_in_the_upgrade(self):
+        self.install(files={"etc/a": "own", "etc/x": "old"}, extra=B)
+        (self.root / "etc/x").unlink()
+        (self.root / "etc/x").symlink_to("a")
+        archive = self.new(files={"etc/a": "old", "etc/x": "new"}, extra=B)
+        self.assertEqual([row[:2] for row in self.rarch(2, "--strict", archive.parent)], [("unknown", "etc/x")])
+        pacman(self.base, "-U", archive)
+        self.assertFalse((self.root / "etc/x").is_symlink())
+        self.assertEqual((self.root / "etc/x").read_text(), "new")
+        self.assertFalse((self.root / "etc/x.pacnew").exists())
+
+    def test_dangling_link_loses_backup_status(self):
+        self.install(extra=B)
+        (self.root / "etc/x").unlink()
+        (self.root / "etc/x").symlink_to("missing")
+        archive = self.new()
+        self.assertEqual([row[:2] for row in self.rarch(2, "--strict", archive.parent)], [("unknown", "etc/x")])
+        pacman(self.base, "-U", archive)
+        self.assertEqual((self.root / "etc/x").read_text(), "new")
+        self.assertFalse((self.root / "etc/x.pacsave").is_symlink())
+
     def test_backup_link_behind_closed_folder(self):
         self.install(extra=B)
         link = self.root / "etc/x"

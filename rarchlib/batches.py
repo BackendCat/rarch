@@ -88,6 +88,10 @@ class Lists:
             base = family(path)
             yield base, number, row, path[len(base):], 2, None, None, None, None, None
 
+    def touches(self, path):
+        # Kept packages enter the index only for families the transaction touches.
+        return self.db.execute("select 1 from claims where base=? limit 1", (family(path),)).fetchone() is not None
+
     def leaving(self, path, folder):
         base = family(path)
         ids = self.db.execute("select id from claims where base=? and suffix=? and folder=?",
@@ -137,6 +141,7 @@ class Lists:
     def check(self, change, disk, progress, limit=ROWS):
         disk.old_md5 = self.old_md5
         disk.leaving = self.leaving
+        disk.touches = self.touches
         count, = self.db.execute("select count(*) from claims").fetchone()
         done = 0
         progress.show("Checking file claims", done, count)

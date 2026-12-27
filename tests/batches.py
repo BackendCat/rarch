@@ -90,6 +90,20 @@ class Table(TestCase):
 
 
 class Owners(System):
+    def test_backup_link_to_another_batch(self):
+        self.put("etc/a", "local")
+        (self.root / "etc/x").symlink_to("a")
+        for limit in (1, 6000):
+            with self.subTest(limit=limit), TemporaryDirectory() as work:
+                files = ["etc/a", "etc/x"]
+                old = Package("one", "1", files, {"etc/x": None}, {p: Default(sha256="old") for p in files})
+                new = Package("one", "2", files, {"etc/x": None}, {p: Default(sha256="new") for p in files})
+                change = Change([old], set(), [new])
+                (part, answer), = [(part, replies["etc/x"]) for part, replies in
+                                   batched(Path(work), change, Disk(self.root), limit) if "etc/x" in replies]
+                self.assertEqual(answer, "Unknown")
+                self.assertIn("etc/x", part.stops)
+
     def test_only_the_child_is_held(self):
         self.put("etc/x", "edit")
         for limit in (1, 6000):

@@ -24,6 +24,7 @@ class Disk:
         self.root = str(root).rstrip("/") + "/"
         self.old_md5 = set()
         self.leaving = None
+        self.touches = None
         self.closed = set()    # Folders that only root can enter
         self.denied = set()
         self.unreadable = 0    # Includes files whose size and date still match
@@ -120,12 +121,24 @@ class Disk:
     def link(self, path, change, defaults):
         """pacman compares what a backup's link points to. Different bytes there make the link an edit like any
         other. Bytes equal to a default aren't in the rule."""
-        name = "link " + os.readlink(self.root + path)
+        link = os.readlink(self.root + path)
+        name = "link " + link
         if change.backup(path):
+            # Pacman compares the target at extraction time, after earlier writes.
+            target_path = os.path.join(os.path.dirname(self.root + path), link)
+            resolved = os.path.realpath(target_path)
+            if not resolved.startswith(self.root) or resolved != os.path.abspath(target_path):
+                return None
+            relative = resolved[len(self.root):]
+            touched = self.touches(relative) if self.touches else relative in change.paths
+            if touched:
+                return None
             try:
                 target = os.stat(self.root + path)
             except (FileNotFoundError, NotADirectoryError):
-                return name
+                # A dangling link may disappear instead of going to .pacsave.
+                owner = change.coming.get(path)
+                return name if owner and owner == change.leaving.get(path) and path in change.new[owner].backup else None
             except PermissionError:
                 return None
             if not stat.S_ISREG(target.st_mode):
