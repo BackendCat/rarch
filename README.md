@@ -19,7 +19,7 @@ for general use. The hook can also stop unattended upgrades.
 ## Example
 
 ```console
-$ ./rarch --all
+$ ./rarch
 194 packages to upgrade. They touch 8 of your edits: 3 lost, 2 put out of use, 2 to merge, 1 unchanged.
 lost    /etc/avahi  your link to ../srv/dotfiles/avahi, pacman puts a folder in its place
 lost    /etc/makepkg.conf.pacnew  pacman 7.1.0.r9.g54d9411-4 replaces it, with your changes in it
