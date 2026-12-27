@@ -112,6 +112,8 @@ def tell(root, change, report, disk, troubles, notes, everything, received, seco
         else:
             print(f"{hidden} files are in folders that only root can open. An edit there stays, but a .pacnew that you "
                   "changed would be replaced.", file=sys.stderr)
+    if disk.closed and not hidden and not report.unseen:
+        print("Some paths are in folders that only root can open. Check for links there before upgrading.", file=sys.stderr)
     if disk.unreadable:
         noun = "file" if disk.unreadable == 1 else "files"
         also = " (also for matching files outside /etc)" if disk.trusted_dates else ""
@@ -125,7 +127,7 @@ def tell(root, change, report, disk, troubles, notes, everything, received, seco
     for trouble in troubles:
         print(f"not checked: {escaped(trouble)}", file=sys.stderr)
     print(f"{seconds:.0f} s, {received / 1e6:.1f} MB of lists fetched to a temporary folder, which is deleted.", file=sys.stderr)
-    if troubles or lines["unknown"] or (strict and (hidden or scripts or notes or disk.unreadable)):
+    if troubles or lines["unknown"] or (strict and (disk.closed or scripts or notes or disk.unreadable)):
         return 2
     return 1 if lines["lost"] or lines["off"] or lines["refuse"] else 0
 

@@ -137,6 +137,43 @@ class Edits(System):
                 self.publish(self.new(extra=B))
                 self.upgrade(code, [(word, "etc/x")], left)
 
+    def test_backup_link_behind_closed_folder(self):
+        self.install(extra=B)
+        link = self.root / "etc/x"
+        link.unlink()
+        link.symlink_to("shut/own")
+        self.put("etc/shut/own", "old")
+        archive = self.new(extra=B)
+        folder = self.root / "etc/shut"
+        folder.chmod(0)
+        self.addCleanup(folder.chmod, 0o755)
+        lines = self.rarch(2, "--strict", archive.parent)
+        self.assertEqual([row[:2] for row in lines], [("unknown", "etc/x")])
+        folder.chmod(0o755)
+        pacman(self.base, "-U", archive)
+        self.assertFalse(link.is_symlink())
+        self.assertEqual(link.read_text(), "new")
+        self.assertFalse((self.root / "etc/x.pacnew").exists())
+
+    def test_hidden_directory_link(self):
+        files = {"etc/shut/sub/": None}
+        self.install(files=files)
+        folder = self.root / "etc/shut"
+        link = folder / "sub"
+        link.rmdir()
+        (folder / "own").mkdir()
+        link.symlink_to("own")
+        archive = self.new(files=files)
+        folder.chmod(0)
+        self.addCleanup(folder.chmod, 0o755)
+        self.assertEqual(self.rarch(2, "--strict", archive.parent), [])
+        self.assertIn("only root can open", self.errors)
+        self.assertNotIn("shut", self.errors)
+        folder.chmod(0o755)
+        pacman(self.base, "-U", archive)
+        self.assertFalse(link.is_symlink())
+        self.assertTrue(link.is_dir())
+
     def test_folder_at_the_name_of_a_file(self):
         self.install(extra=B)
         (self.root / "etc/x").unlink()

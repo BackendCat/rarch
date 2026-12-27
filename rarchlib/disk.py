@@ -113,8 +113,14 @@ class Disk:
         name = "link " + os.readlink(self.root + path)
         if change.backup(path):
             try:
-                if not os.path.isfile(self.root + path):
-                    return None if os.path.exists(self.root + path) else name
+                target = os.stat(self.root + path)
+            except (FileNotFoundError, NotADirectoryError):
+                return name
+            except PermissionError:
+                return None
+            if not stat.S_ISREG(target.st_mode):
+                return None
+            try:
                 sha256, md5 = self.digests(path, True, follow=True)
             except PermissionError:
                 return None
