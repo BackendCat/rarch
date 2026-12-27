@@ -103,8 +103,9 @@ def check(args, work, progress):
     if not JUDGE.is_file():
         raise ValueError(f"{JUDGE} is missing. The archives of a release have it, CONTRIBUTING.md says how to build it")
     options = pacman.settings(args.root, args.dbpath, args.cachedir, args.config)
-    if (options.db / "db.lck").exists():
-        raise ValueError(f"pacman is at work ({options.db / 'db.lck'} exists)")
+    lock = options.db / "db.lck"
+    if lock.exists():
+        raise ValueError(f"pacman is at work ({lock} exists)")
     before = pacman.stamp(options.db)
 
     def holds(path):
@@ -132,6 +133,8 @@ def check(args, work, progress):
 
     if pacman.stamp(options.db) != before:
         troubles.append("pacman changed the installed packages during the check, run rarch again")
+    if lock.exists():
+        troubles.append(f"pacman is at work ({lock} exists), run rarch again")
     progress.clear()
     try:
         status = answer.tell(options.root, change, report, disk, troubles, notes, args.all, received,

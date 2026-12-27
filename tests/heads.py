@@ -95,6 +95,21 @@ class Damaged(System):
                                  ["not checked: bad.pkg.tar: the .MTREE link 'x' has no target"])
                 self.assertNotIn("Traceback", self.errors)
 
+    def test_pacman_starts_during_preview(self):
+        archive = self.new()
+
+        def version():
+            (self.db / "db.lck").touch()
+            return command.pacman.MEASURED
+
+        with patch.object(command, "temporary_folder") as temporary, \
+             patch.object(command.pacman, "version", version), \
+             patch("sys.argv", ["rarch", "--config", str(self.config), str(archive.parent)]), \
+             patch("sys.stdout", io.StringIO()), patch("sys.stderr", io.StringIO()) as errors:
+            temporary.return_value.__enter__.return_value = self.base
+            self.assertEqual(command.main(), 2)
+        self.assertIn("pacman is at work", errors.getvalue())
+
     def test_unexpected_failure(self):
         with patch.object(command, "temporary_folder"), patch.object(command, "check", side_effect=KeyError("x")), \
              patch("sys.argv", ["rarch"]), \
