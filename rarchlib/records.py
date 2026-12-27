@@ -52,7 +52,8 @@ def check(path):
         raise ValueError(f"a package path exceeds {MAX_PATH} bytes")
     if path.count("/") >= MAX_PARTS:
         raise ValueError(f"a package path exceeds {MAX_PARTS} components")
-    if any(part in ("", ".", "..") for part in path.split("/")) or not path.isprintable():
+    # Nonbreaking space stays within one name. Escape it when displaying the path.
+    if any(part in ("", ".", "..") for part in path.split("/")) or not path.replace("\u00a0", " ").isprintable():
         raise ValueError(f"unusual path {path!r}")
     return path
 

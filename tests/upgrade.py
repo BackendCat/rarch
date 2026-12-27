@@ -45,6 +45,24 @@ class Edits(System):
         archive = self.new(files={name: "new"}, extra=backup)
         self.rarch(2, "--strict", archive.parent)
 
+    def test_nonbreaking_space(self):
+        name = "etc/x\u00a0y"
+        self.install(files={name: "old"})
+        self.put(name, "edit")
+        archive = self.new(files={name: "new"})
+        row, = self.rarch(1, "--strict", archive.parent)
+        self.assertEqual(row[0], "lost")
+        self.assertIn(r"x\xa0y", row[2])
+        run = subprocess.run([RARCH, "--config", self.config, archive.parent], text=True, capture_output=True, timeout=15)
+        self.assertEqual(run.returncode, 1)
+        self.assertTrue(run.stdout.replace("\n", "").isprintable())
+        command = run.stdout.partition("Keep a copy first: ")[2]
+        subprocess.run(["bash", "-ec", command], env=dict(os.environ, HOME=str(self.base)), check=True, timeout=10)
+        saved, = self.base.glob("before-*")
+        self.assertEqual((saved / str(self.root)[1:] / name).read_text(), "edit")
+        pacman(self.base, "-U", archive)
+        self.assertEqual((self.root / name).read_text(), "new")
+
     def test_outside_etc(self):
         self.install(files={"usr/lib/unit": "old", "usr/lib/other": "old"})
         self.put("usr/lib/unit", "own")  # The same size. Its date tells.

@@ -142,6 +142,11 @@ class Damaged(System):
         self.assertEqual(records.check("a/" * 63 + "x"), "a/" * 63 + "x")
         self.assertEqual(records.check("x" * 4095), "x" * 4095)
 
+    def test_path_controls(self):
+        for control in ("\t", "\n", "\x1b", "\u2028", "\u2029", "\u202e"):
+            with self.assertRaisesRegex(ValueError, "unusual path"):
+                records.check("x" + control + "y")
+
     def test_installed_path(self):
         entry = self.db / "local/one-1-1"
         entry.mkdir()
