@@ -736,7 +736,8 @@ class Plan(System):
             archive = archive.rename(folder / archive.name)
             answer = subprocess.run([RARCH, "--config", self.config, folder], text=True, capture_output=True, timeout=60).stdout
             commands.append(answer.partition("Keep a copy first: ")[2])
-            subprocess.run(["bash", "-ec", commands[-1]], env=env, check=True)
+            copied = subprocess.run(["bash", "-ec", commands[-1]], env=env, text=True, capture_output=True)
+            self.assertEqual(copied.returncode, 0, copied.stderr)
             pacman(self.base, "-U", archive)
             time.sleep(1)  # The name of the folder counts in seconds.
         again = subprocess.run(["bash", "-c", commands[0]], env=env, text=True, capture_output=True)
