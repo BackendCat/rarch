@@ -32,6 +32,7 @@ pub struct Group {
     pub old: Item,
     pub incoming: Item,
     pub directory: usize,
+    pub shared: bool,
     pub touched: bool,
     pub hold: bool,
     pub auxiliary: bool,
@@ -99,7 +100,11 @@ fn resolve(index: &Index, path: &Vec<u8>, obs: &Observations, g: Group, d: Seen,
     if (g.auxiliary && g.direct) || g.repeated || (g.kept.owner > 0 && g.old.owner > 0) {
         return Answer::Overlap;
     }
-    if g.directory > 0 && g.incoming.owner > 0 && g.directory != g.incoming.owner {
+    if g.directory > 0 && g.incoming.owner > 0 && (g.shared || g.directory != g.incoming.owner) {
+        // A retiring package may remove the new file after its installation.
+        if let Disk::Missing = d.disk {
+            return Answer::Unknown;
+        }
         return Answer::DirectoryTransfer;
     }
     if g.old.owner == 0 && g.incoming.owner == 0 {
@@ -171,7 +176,10 @@ fn account(g: Group, role: Role, kind: Kind, it: Item) -> Group
             old: it, direct: true, repeated: g.repeated || g.old.owner > 0, ..g
         },
         (Role::Add, Kind::Leaf) => Group { incoming: it, direct: true, ..g },
-        (Role::Retire, Kind::Directory) => Group { directory: it.owner, direct: true, ..g },
+        (Role::Retire, Kind::Directory) => Group {
+            directory: it.owner, direct: true,
+            shared: g.shared || (g.directory > 0 && g.directory != it.owner), ..g
+        },
         (Role::Add, Kind::Directory) => Group { direct: true, ..g },
         (_, Kind::Pending | Kind::Saved | Kind::Rotated) => Group { auxiliary: true, ..g },
         _ => g,
@@ -204,7 +212,7 @@ pub fn group(marks: &[Mark]) -> Group
 {
     let vacant = Item { owner: 0, step: 0, backup: false, digest: 0 };
     let mut g = Group {
-        old: vacant, incoming: vacant, directory: 0, touched: false,
+        old: vacant, incoming: vacant, directory: 0, shared: false, touched: false,
         hold: false, auxiliary: false, direct: false, kept: vacant, repeated: false,
     };
     for &mark in marks {

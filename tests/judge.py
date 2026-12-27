@@ -37,6 +37,22 @@ class Judge(TestCase):
                     text = "x" if kind == "f" else ""
                     self.assertEqual(self.ask([*before], [*after], {path: (kind, text)})[path], expected)
 
+    def test_retired_directory_owners(self):
+        # Pacman refuses the existing directory. With a missing one, the last
+        # departing owner can unlink a new file even after it was installed.
+        for shared in (False, True):
+            old = package("a", "x/") if shared else package("a")
+            for before in permutations((old, package("b", "x/"))):
+                for after in permutations((package("a", "x"), package("b"))):
+                    for kind, expected in (("-", "Unknown"), ("d", "DirectoryTransfer")):
+                        with self.subTest(shared=shared, kind=kind, first=before[0].name, incoming=after[0].name):
+                            change = Change(list(before), set(), list(after))
+                            seen = {path: Observation("-", "") for path in change.paths}
+                            if kind == "d":
+                                seen["x"] = Observation(kind)
+                            self.assertEqual(judge(change, seen, word)["x"], expected)
+                            self.assertIn("x", change.stops)
+
     def test_each_missing_look_is_told(self):
         """Theorem absent_observation, and that the program asks for every path that the judge wants."""
         old = package("a", "etc/d/x", backup=["etc/d/x"], content="old")
