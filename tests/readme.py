@@ -24,4 +24,10 @@ for code in range(3):
 assert f'version = "{VERSION}"' in (TOP / "MODULE.bazel").read_text()
 assert set(re.findall(r"rarch-(\d+\.\d+\.\d+)-linux", readme)) == {VERSION}
 assert readme.isascii()
+# The release includes the guides, but not the tests they cite.
+for page in [TOP / "README.md", *(TOP / "docs").glob("*.md")]:
+    for link in re.findall(r"\]\(([^)#]*tests/[^)#]+)", page.read_text()):
+        prefix = f"https://github.com/BackendCat/rarch/blob/v{VERSION}/"
+        assert link.startswith(prefix) and (TOP / link.removeprefix(prefix)).is_file(), (page, link)
+
 print("README.md agrees")

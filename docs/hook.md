@@ -154,7 +154,7 @@ invalidate the result. Modes, owners, the effects of other hooks and
 failed writes are outside the file rules. A missing or masked hook
 cannot protect an upgrade.
 
-In a [replay](../tests/hook_series.py) of **15 upgrades** of 36 Arch core
+In a [replay](https://github.com/BackendCat/rarch/blob/v0.4.0/tests/hook_series.py) of **15 upgrades** of 36 Arch core
 packages, with no local edits, 13 passed quietly. Two stopped for install
 scripts (`sudo` and `syslinux`). These were small transactions of 2 to 11
 packages. On a larger upgrade without edits, 12 install scripts and
