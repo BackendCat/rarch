@@ -24,6 +24,27 @@ class Edits(System):
         self.publish(self.new())
         self.upgrade(1, [("lost", "etc/x")], {"x": "new"})
 
+    def test_long_ordinary_names(self):
+        limit = os.pathconf(self.root, "PC_NAME_MAX")
+        names = ["etc/" + "x" * (limit - gap) for gap in (0, 7, 8)]
+        self.install(files=dict.fromkeys(names, "old"))
+        for name in names:
+            self.put(name, "edit")
+        archive = self.new(files=dict.fromkeys(names, "new"))
+        rows = self.rarch(1, "--strict", archive.parent)
+        self.assertCountEqual([row[:2] for row in rows], [("lost", name) for name in names])
+        pacman(self.base, "-U", archive)
+        for name in names:
+            self.assertEqual((self.root / name).read_text(), "new")
+
+    def test_long_backup_name(self):
+        name = "etc/" + "x" * os.pathconf(self.root, "PC_NAME_MAX")
+        backup = f"backup = {name}\n"
+        self.install(files={name: "old"}, extra=backup)
+        self.put(name, "edit")
+        archive = self.new(files={name: "new"}, extra=backup)
+        self.rarch(2, "--strict", archive.parent)
+
     def test_outside_etc(self):
         self.install(files={"usr/lib/unit": "old", "usr/lib/other": "old"})
         self.put("usr/lib/unit", "own")  # The same size. Its date tells.

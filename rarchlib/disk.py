@@ -1,5 +1,6 @@
 """Look at the files that a plan touches. Opens for reading only, and never waits for a pipe."""
 from pathlib import Path
+import errno
 import hashlib
 import os
 import stat
@@ -42,6 +43,18 @@ class Disk:
             self.closed.add(path.rpartition('/')[0])
             raise
 
+    def unused_side(self, path, change):
+        """A synthetic side name can exceed NAME_MAX even when the file fits."""
+        if not path.endswith((".pacnew", ".pacsave")):
+            return False
+        if path in change.coming or path in change.leaving or path in change.coming_folders or path in change.leaving_folders:
+            return False
+        base = path.rpartition(".")[0]
+        if change.holds(base) or change.backup(base):
+            return False
+        parent, _, name = path.rpartition("/")
+        return 0 < os.pathconf(self.root + parent, "PC_NAME_MAX") < len(os.fsencode(name))
+
     def look(self, path, change) -> Observation | None:
         """None if it can't be told. The judge then answers Unobserved."""
         skip = change.skips(path)
@@ -49,6 +62,10 @@ class Disk:
             info = self.status(path)
         except PermissionError:
             return None
+        except OSError as error:
+            if error.errno != errno.ENAMETOOLONG or not self.unused_side(path, change):
+                raise
+            info = None
         if info is None:
             return Observation("-", "", skip)
         leaf = path in change.leaves
