@@ -468,7 +468,8 @@ class Policy(System):
         self.put("etc/x", "edit")
         (self.root / "etc/y").unlink()
         self.publish(self.new(files={"etc/x": "new", "etc/y": "new"}), policy="NoExtract = etc/* !etc/y\n")
-        self.upgrade(1, [("back", "etc/y"), ("lost", "etc/x")], {"y": "new"})
+        lines = self.upgrade(1, [("back", "etc/y"), ("lost", "etc/x")], {"y": "new"})
+        self.assertIn("deletes it", lines[0][2])
         self.assertNotIn("No new .pacnew", self.errors)
 
     def test_ignored_package(self):

@@ -169,7 +169,10 @@ def judged(path, o, change):
     edited = o.active and o.active not in (o.old, o.new)
 
     if o.active_lost:
-        yield "lost", path, f"{incoming} replaces it" if new else f"{without}, and pacman deletes it"
+        if new and not o.active_after:
+            yield "lost", path, f"pacman deletes it without installing a replacement from {incoming}"
+        else:
+            yield "lost", path, f"{incoming} replaces it" if new else f"{without}, and pacman deletes it"
     elif edited and o.active_after == o.active:
         if o.pending_after and o.pending_after != o.pending:
             yield "merge", path, f"{package} puts its default in {leaf}.pacnew"
