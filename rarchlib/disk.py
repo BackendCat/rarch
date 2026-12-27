@@ -29,6 +29,7 @@ class Disk:
         self.unreadable = 0    # Includes files whose size and date still match
         self.guessed = set()   # Files that only root can read, changed since they were installed
         self.links = {}        # Links in place of a package's folder, which pacman takes away
+        self.folder_edits = set()  # Other local entries at retiring directory names
 
     def status(self, path):
         """lstat, or None if nothing is there. Links in the folders above are followed, as pacman does."""
@@ -50,11 +51,15 @@ class Disk:
         if info is None:
             return Observation("-", "", skip)
         leaf = path in change.leaves
-        if not leaf and stat.S_ISLNK(info.st_mode):
-            # Pacman unlinks a retiring directory entry even if its link is dangling.
-            if path in change.leaving_folders:
+        if path in change.leaving_folders and not stat.S_ISDIR(info.st_mode):
+            if not leaf and stat.S_ISLNK(info.st_mode) and not change.holds(path + "/"):
                 self.links[path] = os.readlink(self.root + path)
                 return Observation("D", None, skip)
+            # Removal of the old directory entry can unlink a local file before
+            # the new package even checks whether to make a .pacnew.
+            self.folder_edits.add(path)
+            return Observation("f", None, skip)
+        if not leaf and stat.S_ISLNK(info.st_mode):
             if path not in change.coming_folders and os.path.isdir(self.root + path):
                 return Observation("D", None, skip)
             return Observation("f", None, skip)

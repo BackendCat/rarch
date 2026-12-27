@@ -454,6 +454,36 @@ class Owners(System):
                 self.assertEqual((self.root / "opt/tool/kept").read_text(), "new")
                 self.assertEqual((self.root / "srv/tool/kept").read_text(), "edit")
 
+    def test_local_files_at_retired_folder_names(self):
+        self.install(files={"etc/x/": None, "etc/y/": None, "etc/z/": None})
+        for name in ("etc/x", "etc/y", "etc/z"):
+            (self.root / name).rmdir()
+            self.put(name, "mine")
+        archive = self.new(files={"etc/x": "new", "etc/z": "new"}, extra=B + "backup = etc/z\n")
+        with self.config.open("a") as stream:
+            stream.write("NoExtract = etc/z\n")
+        lines = self.rarch(2, "--strict", archive.parent)
+        self.assertEqual([line[:2] for line in lines], [("unknown", "etc/" + name) for name in "xyz"])
+        for _, _, message in lines:
+            self.assertIn("Keep a copy", message)
+        pacman(self.base, "-U", archive)
+        self.assertEqual((self.root / "etc/x").read_text(), "new")
+        self.assertFalse((self.root / "etc/x.pacnew").exists())
+        self.assertFalse((self.root / "etc/y").exists())
+        self.assertFalse((self.root / "etc/z").exists())
+
+    def test_new_backup_at_a_retired_folder_link(self):
+        self.install(files={"etc/x/": None})
+        path = self.root / "etc/x"
+        path.rmdir()
+        path.symlink_to("missing")
+        archive = self.new(extra=B)
+        lines = self.rarch(2, "--strict", archive.parent)
+        self.assertEqual([line[:2] for line in lines], [("unknown", "etc/x")])
+        pacman(self.base, "-U", archive)
+        self.assertFalse(path.is_symlink())
+        self.assertEqual(path.read_text(), "new")
+
     def test_links_at_retired_folder_names(self):
         files = {"etc/a/": None, "etc/b/": None}
         self.install(files=files)

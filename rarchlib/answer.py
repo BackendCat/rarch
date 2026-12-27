@@ -32,7 +32,9 @@ class Report:
     def collect(self, change, answers, disk):
         lines = self.lines
         for path, found in answers.items():
-            if isinstance(found, Outcome):
+            if path in disk.folder_edits:
+                lines["unknown"].append((path, "pacman may delete this while removing a folder. Keep a copy first"))
+            elif isinstance(found, Outcome):
                 if found.pending_lost:
                     self.pending_loss = True
                 for kind, name, text in judged(path, found, change):
