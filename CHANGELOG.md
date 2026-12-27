@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 - Unreleased
+## 0.4.0 - 2026-12-27
 
 - Check for equal-size edits within the package timestamp second.
 - Report skipped directory entries and missing link targets as incomplete.
