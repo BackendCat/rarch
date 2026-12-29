@@ -314,6 +314,9 @@ class Edits(System):
                 reply = subprocess.run([RARCH, "--config", self.config, *flags], capture_output=True, text=True, timeout=60)
                 self.assertEqual(reply.returncode, expected, reply.stderr)
                 self.assertEqual("lost    " in reply.stdout, date != TIME)
+                if flags and date == TIME:
+                    self.assertIn("NOT COMPLETE", reply.stdout.splitlines()[0])
+                    self.assertTrue(any(row.split()[:2] == ["unknown", str(path)] for row in reply.stdout.splitlines()))
                 self.assertNotIn("etc/x", reply.stderr)
                 self.assertIn("could not read 1 file", reply.stderr)
                 self.assertEqual(reply.stderr.count("size and date"), 1)

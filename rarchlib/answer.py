@@ -60,7 +60,10 @@ class Report:
                 self.hidden += path in change.leaving and stays(path, change)
             elif found in ("Overlap", "Unknown"):
                 if found == "Overlap" or path.rpartition("/")[0] not in disk.closed:
-                    lines["unknown"].append((path, REASONS.get(found) or doubt(path, change)))
+                    reason = REASONS.get(found) or doubt(path, change)
+                    if found == "Unknown" and path in disk.denied:
+                        reason = "cannot read the file. Matching size and date do not rule out an edit"
+                    lines["unknown"].append((path, reason))
             elif found != "OwnershipOnly":
                 lines["refuse"].append((path, f"{REASONS.get(found, found)}: {', '.join(owners(path, change))}"))
 
@@ -126,8 +129,9 @@ def tell(root, change, report, disk, troubles, notes, everything, received, seco
     if disk.unreadable:
         noun = "file" if disk.unreadable == 1 else "files"
         also = " (also for matching files outside /etc)" if disk.trusted_dates else ""
-        print(f"rarch could not read {disk.unreadable} {noun} and relied on size and date{also}. "
-              "Check the contents separately. Use --strict for status 2.", file=sys.stderr)
+        advice = "--strict gives status 2." if strict else "Use --strict for status 2."
+        print(f"rarch could not read {disk.unreadable} {noun}. Check the contents separately. "
+              f"Matching size and date{also} cannot rule out edits. {advice}", file=sys.stderr)
     elif disk.trusted_dates:
         print("rarch trusted matching size and date for some files outside /etc. "
               "Use --strict to check their contents.", file=sys.stderr)

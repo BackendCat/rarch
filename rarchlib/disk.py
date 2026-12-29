@@ -126,7 +126,7 @@ class Disk:
             self.unreadable += 1
             self.denied.add(path)
             if untouched:
-                return shipped
+                return None if self.read_all else shipped
             self.guessed.add(path)
             return "unreadable " + path
         found = "sha256 " + sha256
