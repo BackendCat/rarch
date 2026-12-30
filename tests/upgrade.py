@@ -24,6 +24,17 @@ class Edits(System):
         self.publish(self.new())
         self.upgrade(1, [("lost", "etc/x")], {"x": "new"})
 
+    def test_hidden_archive_directory(self):
+        self.install(files={"etc/.demo": "old"})
+        self.put("etc/.demo", "edit")
+        self.put(".demo/entry", "mine")
+        archive = self.new(files={"etc/.demo": "new", ".demo/entry": "unused"})
+        rows = self.rarch(1, "--strict", archive.parent)
+        self.assertEqual([row[:2] for row in rows], [("lost", "etc/.demo")])
+        pacman(self.base, "-U", archive)
+        self.assertEqual((self.root / "etc/.demo").read_text(), "new")
+        self.assertEqual((self.root / ".demo/entry").read_text(), "mine")
+
     def test_long_ordinary_names(self):
         limit = os.pathconf(self.root, "PC_NAME_MAX")
         names = ["etc/" + "x" * (limit - gap) for gap in (0, 7, 8)]

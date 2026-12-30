@@ -89,8 +89,8 @@ def sections(path):
 
 
 def payload(path):
-    """Package metadata only occupies hidden names at the archive root."""
-    return "/" in path or not path.startswith(".")
+    """Pacman skips a leading dot on the whole archive path, even for directories."""
+    return not path.startswith(".")
 
 
 def local(db: Path, progress=quiet, keep=lambda p: p) -> list[Package]:
